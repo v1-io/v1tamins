@@ -39,7 +39,9 @@ documentation before an upload, installation, publication, or workspace change.
 allowed `invocation_posture` values, and parity with `SKILL.md`'s
 `disable-model-invocation`) is enforced by
 [lint_skill.py](../scripts/lint_skill.py) (`--host openai --json`; query
-`--describe-schema openai` for live schema constants).
+`--describe-schema openai` for live schema constants) and written
+deterministically by [skill_ops.py](../scripts/skill_ops.py) (`init` and
+`upsert-metadata`).
 
 Judgment rules:
 
@@ -79,7 +81,7 @@ Skills protocol extension. Apply this conflict classification:
 | Directly discoverable resources, no duplicated material | Protocol | Adopted | Link every required resource from `SKILL.md` with a load condition. |
 | Generate `agents/openai.yaml` with OpenAI helpers | OpenAI | Host-scoped | Apply only when the OpenAI host or Canonical Source uses that schema. |
 | Default new skills to `$CODEX_HOME/skills` or `~/.codex/skills` | OpenAI | Superseded | Resolve Canonical Source ownership first; use Codex path only if chosen. |
-| Always use bundled `init_skill.py` and `quick_validate.py` | OpenAI | Host-scoped | Use only when present and matching the owner; else use native tooling (or `lint_skill.py`). |
+| Always use bundled `init_skill.py` and `quick_validate.py` | OpenAI | Host-scoped | Use only when present and matching the owner; else use native tooling (or bundled `skill_ops.py` and `lint_skill.py`). |
 | Permit only `name` and `description` in frontmatter | OpenAI | Rejected as universal | Protocol allows optional `license`, `compatibility`, `metadata`, `allowed-tools`; repos may constrain locally. |
 | Prefer short verb-led names | General guidance | Adopted as preference | Keep valid user-supplied names; not a protocol constraint. |
 | Forward-test with fresh agents without leaking answers | General guidance | Adopted | Calibrate runs to risk; don't require subagents when unavailable/unsafe. |

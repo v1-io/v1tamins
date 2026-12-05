@@ -2,19 +2,47 @@
 
 Use this reference when a skill bundles scripts, commands, tool calls, or other
 executable resources, or when reviewing a third-party skill that contains them.
-Prefer a script when repeated work needs deterministic reliability. Don't add
-one when clear instructions are enough. Reuse an existing owner or helper
-before introducing another runner or receipt ledger. Automate mechanical,
-failure-prone work; keep semantic review with its declared reviewer.
+Apply **Code over Prose** consistently with
+[code over prose](../../v1-bigxtha-plugin/references/architecture.md#code-over-prose):
+reserve prose for irreducible judgment calls, routing, and stop/safety
+boundaries; author executable scripts for both **deterministic validation**
+(schemas, linters, invariants) and **deterministic generation and mutation**
+(scaffolding artifacts, splicing structured files or tables, preserving sort
+order, computing keys or hashes, managing locks, or keeping paired files in
+sync). Don't add a script when brief judgment prose is enough. Reuse an existing
+owner or helper before introducing another runner or receipt ledger. Automate
+mechanical, failure-prone work; keep semantic review with its declared reviewer.
 
 ## Contents
 
+- [Design for read-write parity and write-path ergonomics](#design-for-read-write-parity-and-write-path-ergonomics)
 - [Define the execution contract](#define-the-execution-contract)
 - [Fail closed and visibly](#fail-closed-and-visibly)
 - [Contain paths and filesystem access](#contain-paths-and-filesystem-access)
 - [Treat third-party resources as untrusted](#treat-third-party-resources-as-untrusted)
 - [Handle managed deployment authentication](#handle-managed-deployment-authentication)
 - [Verify with synthetic cases](#verify-with-synthetic-cases)
+
+## Design for read-write parity and write-path ergonomics
+
+- **Maintain read-write parity:** before pruning prose for a strictly validated
+  artifact, verify a matching generator or mutator exists. A validator without a
+  writer forces agents into mechanical retry loops or throwaway inline scripts.
+- **Keep the judgment-vs-mutation seam clean:** have the agent pass only the
+  judgment payload; let code own formatting, sort order, key or hash
+  computation, locking, paired-file parity, and atomic writes (`init`, `build`,
+  `rebind`, `record`/`upsert`, `--draft-*`).
+- **Expose write invariants in `--describe-schema`:** publish live schema
+  constants plus write-mode invariants—required and optional fields, allowed
+  values, paired-file parity rules, and optimistic concurrency fields (such as
+  expected revision or file digests)—directly from code so prose never restates
+  them.
+- **Support ergonomic write inputs and safe retries:** accept inline JSON
+  (`{...}`) or `stdin` (`-`) alongside file paths for structured `--request`
+  payloads, and support `--dry-run` plus idempotent upserts where appropriate.
+- **Return structured receipts:** emit machine-readable receipts (such as
+  `changed_paths`, keys, digests, and post-write validation status) on stdout so
+  downstream steps do not re-scrape files.
 
 ## Define the execution contract
 
@@ -135,6 +163,10 @@ unexpected access attempts or undeclared side effects.
 At minimum, test:
 
 - a valid synthetic input produces the declared output and exit `0`;
+- `--describe-schema` exposes live constants and write-mode invariants;
+- mutating CLIs accept file paths, `stdin` (`-`), and inline JSON, keep
+  `--dry-run` non-mutating, report `changed_paths: []` on idempotent re-runs,
+  fail closed on stale revision/digest conflicts, and return structured receipts;
 - a missing input and an unreadable input produce structured errors and
   nonzero exits with corrective actions;
 - a missing or invalid dependency fails before partial output is accepted;

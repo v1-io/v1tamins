@@ -614,27 +614,60 @@ def _parse_double_quoted(raw: str, line_no: int) -> str:
                 raise YamlParseError("Dangling escape in double-quoted string", line_no)
             nxt = inner[idx + 1]
             escapes = {
-                "n": "\n",
-                "r": "\r",
+                "0": "\0",
+                "a": "\a",
+                "b": "\b",
                 "t": "\t",
+                "n": "\n",
+                "v": "\v",
+                "f": "\f",
+                "r": "\r",
+                "e": "\x1b",
+                " ": " ",
                 '"': '"',
                 "\\": "\\",
                 "/": "/",
                 "'": "'",
+                "N": "\x85",
+                "_": "\xa0",
+                "L": "\u2028",
+                "P": "\u2029",
             }
             if nxt in escapes:
                 out.append(escapes[nxt])
                 idx += 2
-            elif nxt == "u" and idx + 5 < len(inner):
+            elif nxt == "x":
+                if idx + 3 >= len(inner):
+                    raise YamlParseError("Truncated \\x escape in string", line_no)
+                hex_part = inner[idx + 2 : idx + 4]
+                try:
+                    out.append(chr(int(hex_part, 16)))
+                except ValueError as exc:
+                    raise YamlParseError("Invalid \\x escape in string", line_no) from exc
+                idx += 4
+            elif nxt == "u":
+                if idx + 5 >= len(inner):
+                    raise YamlParseError("Truncated \\u escape in string", line_no)
                 hex_part = inner[idx + 2 : idx + 6]
                 try:
                     out.append(chr(int(hex_part, 16)))
                 except ValueError as exc:
                     raise YamlParseError("Invalid unicode escape in string", line_no) from exc
                 idx += 6
+            elif nxt == "U":
+                if idx + 9 >= len(inner):
+                    raise YamlParseError("Truncated \\U escape in string", line_no)
+                hex_part = inner[idx + 2 : idx + 10]
+                try:
+                    codepoint = int(hex_part, 16)
+                    if codepoint > 0x10FFFF:
+                        raise ValueError("out of range")
+                    out.append(chr(codepoint))
+                except ValueError as exc:
+                    raise YamlParseError("Invalid \\U unicode escape in string", line_no) from exc
+                idx += 10
             else:
-                out.append(nxt)
-                idx += 2
+                raise YamlParseError(f"Unsupported escape '\\{nxt}' in double-quoted string", line_no)
         else:
             if ch == '"':
                 raise YamlParseError("Unescaped quote inside double-quoted string", line_no)
