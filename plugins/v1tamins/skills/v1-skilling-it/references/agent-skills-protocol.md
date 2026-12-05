@@ -17,8 +17,10 @@ own runtime, but they don't rewrite this protocol.
 
 Mechanical shape, field types, name regex/directory parity, length limits, and
 link-containment rules are enforced by
-[lint_skill.py](../scripts/lint_skill.py) (`--host portable --json`). Query
-`--describe-schema portable` for live limits, allowed fields, and finding codes.
+[lint_skill.py](../scripts/lint_skill.py) (`--host portable --json`; query
+`--describe-schema portable` for live limits, allowed fields, and finding codes)
+and scaffolded or updated deterministically by
+[skill_ops.py](../scripts/skill_ops.py) (`init`, `upsert-metadata`).
 
 Judgment rules the linter cannot check:
 

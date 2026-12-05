@@ -1,7 +1,7 @@
 interface:
   display_name: "Bigxtha Plugin"
   short_description: "Design and maintain skill-plugin architecture"
-  default_prompt: "Use $v1-bigxtha-plugin to review this skill plugin as a system. Identify capability owners, shared resources, handoffs, prose replaceable by code or checks, and affected consumers, then recommend the smallest justified changes."
+  default_prompt: "Use $v1-bigxtha-plugin to review this skill plugin as a system. Identify capability owners, shared resources, handoffs, prose replaceable by validators or deterministic generators/mutators, and affected consumers, then recommend the smallest justified changes."
 
 policy:
   allow_implicit_invocation: true

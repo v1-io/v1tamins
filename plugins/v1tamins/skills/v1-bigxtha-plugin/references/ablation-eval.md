@@ -1,9 +1,10 @@
 # Blinded ablation evaluation
 
-Use this protocol after mechanically enforceable rules have moved into code,
-types, linters, or tests and dead restatements are deleted. Run it when you
-need empirical proof that remaining instructions or skills improve real outcomes
-enough to justify their context cost.
+Use this protocol after mechanically enforceable validation and deterministic
+generation/mutation have moved into code, types, linters, self-describing CLIs,
+or tests and dead restatements are deleted. Run it when you need empirical proof
+that remaining instructions or skills improve real outcomes enough to justify
+their context cost.
 
 ## Protocol
 
@@ -23,17 +24,21 @@ enough to justify their context cost.
 
    Hold the model, tooling, fixtures, permissions, and repository code constant
    across conditions.
-4. **Audit transcripts for leaks and actual opens.** Inspect execution traces to
-   verify which instructions, references, and skills were genuinely opened
-   versus merely listed in system context. Flag ambient or cached plugin leaks
-   and harness hints that contaminate a condition.
+4. **Audit transcripts for leaks, actual opens, and missing writers.** Inspect
+   execution traces to verify which instructions, references, and skills were
+   genuinely opened versus merely listed in system context. Flag ambient or
+   cached plugin leaks, harness hints that contaminate a condition, throwaway
+   inline scripts written by the agent to assemble or splice governed artifacts,
+   and repeated validator rejections on mechanical formatting—treat the last two
+   as missing generator/mutator defects rather than passing recoveries.
 5. **Grade blinded outputs only.** Strip branch names, commit SHAs, condition
    labels, and self-reported summaries before grading. Combine automated probe
    tests with a separate judge model grading only the diffs and built artifacts.
 6. **Report the scorecard and act.** Report condition scores, which docs or
    skills were never opened, and where extra text helped or hurt. Delete
    exercised text that fails the pre-registered prune rule. Convert recurring
-   failure modes into tests, types, or linters—never new prose patches.
+   failure modes into deterministic generators/mutators, tests, types, or
+   linters—never new prose patches.
 
 ## Scope guardrails
 

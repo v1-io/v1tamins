@@ -23,25 +23,42 @@ unless its actual effects cross that boundary.
 Unstructured agent-facing text is a liability unless it earns its context
 window. Extra prose competes for attention, drifts from code, and can degrade
 model performance. Prefer making invariants obvious and enforced in executable
-code, types, schemas, linters, self-describing CLIs (`--help`,
-`--describe-schema`, offline validators), and tests so no prose is needed.
+code—types, schemas, linters, validators, deterministic generators and mutators,
+self-describing CLIs (`--help`, `--describe-schema`), and tests—so no prose is
+needed.
 
-When auditing or pruning a plugin's instruction surface, list each root
-instruction, rule, skill, and shared reference with its byte size, and classify
-material claims into three buckets:
+When auditing or pruning a plugin's instruction surface, run
+[plugin_inventory.py](../scripts/plugin_inventory.py)
+(`<plugin-root> [--repo-root <dir>] --json`) to record exact byte sizes by load
+tier, shared consumers, and static read-write parity candidates, then classify
+material claims into four buckets:
 
 | Bucket | Signal | Action |
 |---|---|---|
 | Restates code, types, or schemas | Repeats flags, fields, enums, layouts, or behavior already visible in code or CLI output | Delete the prose; point to the canonical code or CLI (`--help`, `--describe-schema`) |
-| Mechanically enforceable | Format rules, required keys, enum constraints, path boundaries, version/catalog parity, or cross-file invariants | Move into a linter, typed schema, validator, or test first, then delete the prose |
+| Mechanically enforceable validation | Format rules, required keys, enum constraints, path boundaries, version/catalog parity, or cross-file invariants | Move into a linter, typed schema, validator, or test first, then delete the prose |
+| Deterministic generation & mutation | Explains how to scaffold an artifact, splice a structured file or table, preserve sort order, compute keys or hashes, manage locks, or keep paired files in sync | Build a deterministic scaffolder or mutator CLI (`init`, `build`, `rebind`, `record`/`upsert`, `--draft-*`) where the agent supplies only the judgment payload and code owns formatting, locking, ordering, and atomic writes; then delete the prose |
 | Irreducible judgment call | Ambiguous routing, tradeoff criteria, domain heuristics, stop/approval boundaries, or human taste checks cannot verify | Candidate to keep—only if concise and tied to an observable decision or failure mode |
 
-Apply three operational rules when replacing prose with code:
+Apply five operational rules when replacing prose with code:
 
-- **Enforce first, prune second.** Land and verify the check, typed interface,
-  or test before deleting the prose it replaces. When a failure mode recurs, add
-  a test, lint, or sharper validator error (naming exact missing keys, allowed
-  values, and received input) instead of layering on new prose.
+- **Enforce first, prune second.** Land and verify the validator, generator or
+  mutator, typed interface, or test before deleting the prose it replaces. When
+  a failure mode recurs, add a deterministic writer, test, lint, or sharper
+  validator error (naming exact missing keys, allowed values, and received
+  input) instead of layering on new prose.
+- **Read-write parity.** Before pruning prose for a strictly validated
+  artifact, verify a matching generator or mutator exists. Flag "validator
+  without writer" as an architectural gap: strict checks without a write-path
+  helper push agents into mechanical retry loops or throwaway inline scripts.
+- **Write-path contract.** Mutating CLIs expose write-mode invariants in
+  `--describe-schema` (such as optimistic concurrency revision or digest fields
+  and paired-file parity rules), accept inline JSON or `stdin` (`-`) alongside
+  file paths, support `--dry-run` and idempotent upserts where appropriate, and
+  return structured receipts (`changed_paths`, keys, digests) so downstream
+  steps do not re-scrape files. See
+  [executable resources](../../v1-skilling-it/references/executable-resources.md)
+  for the full execution and safety contract.
 - **Separate always-loaded from on-demand context.** Root instructions,
   mandatory opening bundles, and catalog metadata charge every run—shrink them
   first. Push conditional or environment-specific rules (for example,
@@ -60,6 +77,7 @@ Apply three operational rules when replacing prose with code:
 | Substantial conditional method | Direct reference | Required load precedes its governed action |
 | Shared meaning or procedure | Existing canonical owner | Consumers need the same meaning and should change together |
 | Schema, format, or invariant rule | Executable code, types, linter, CLI schema, or test | Rule is enforced automatically and errors name the exact fix |
+| Deterministic scaffolding, splicing, or paired writes | Self-describing generator/mutator CLI | Agent passes judgment payload; code owns formatting, ordering, concurrency, atomic writes, and structured receipts |
 | Repeatable computation | Existing tool/helper | Determinism solves a demonstrated problem |
 | Material copied into output | Asset/template | Consumer knows its format and purpose |
 | Release/contributor process | Repository guidance | Installed workflows do not depend on absent maintainer files |
@@ -117,11 +135,15 @@ linters, or tests, and reserve prose for irreducible judgment calls.
   from the plugin. Put required runtime guidance inside the existing package
   owner and update the link; keep maintainer-only process at repository root.
 - **Prose-to-code replacement:** a skill or shared reference carries lengthy
-  JSON field tables, enum lists, and CLI flag essays already enforced by a
-  script. Expose `--describe-schema` (or typed validation) directly from the
-  script's live constants, make validator errors name exact missing keys and
-  allowed values, delete the duplicated prose, and verify in a fresh-agent run
-  that the agent discovers and passes the check.
+  JSON field tables, enum lists, scaffolding templates, or file-splicing recipes
+  for a governed artifact. Expose `--describe-schema` (including write-mode
+  invariants) directly from live constants, ship both the validator (with sharp
+  errors naming exact missing keys and allowed values) and a matching
+  scaffolder/mutator CLI returning structured receipts, delete the duplicated
+  prose, and verify in a fresh-agent run. Treat throwaway inline scripts written
+  by the agent to assemble or splice governed artifacts—or repeated validator
+  rejections on mechanical formatting—as a missing generator/mutator defect
+  rather than a passing recovery run.
 - **Evidence gap:** an unavailable reference may conceal a mandatory gate.
   Report that branch as unsupported and continue independent mapping. Do not
   manufacture the reference or infer a defect from its filename.

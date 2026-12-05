@@ -7,8 +7,9 @@ description: Use when designing, auditing, or pruning a skill plugin's architect
 Design, audit, and prune plugins containing Agent Skills. Account for the
 relationships between workflows, instructions, resources, and distribution.
 Treat unstructured agent-facing prose as a liability that must earn its context
-window: prefer making rules obvious and enforced in executable code, types,
-schemas, linters, self-describing CLIs, and tests so prose is unnecessary.
+window: prefer making rules obvious and enforced in executable code—types,
+schemas, linters, validators, deterministic generators and mutators,
+self-describing CLIs, and tests—so prose is unnecessary.
 Use `v1-skilling-it` for individual skill authoring; an isolated typo or
 description edit does not need a plugin audit. Application or browser plugins
 without Agent Skills are outside this workflow.
@@ -47,18 +48,20 @@ substitute another installation's cached policy for a missing package resource.
 
 Read [architecture decisions](references/architecture.md) during design or
 audit, and when a proposed change alters capability or resource boundaries.
-Enumerate the package before narrowing a large review to named areas or changed
-components and their consumers. Distinguish files enumerated, governing content
-read, and behavior observed; a sampled review is not complete coverage.
+Run the read-only [plugin_inventory.py](scripts/plugin_inventory.py)
+(`<plugin-root> [--repo-root <dir>] --json`; `--describe-schema` for output
+contract) to enumerate the package, measure exact byte sizes by load tier
+(always-loaded vs. on-demand), map cross-skill shared consumers, and surface
+static validator-without-writer candidates without executing inspected scripts.
+Distinguish files enumerated, governing content read, and behavior observed; a
+sampled review is not complete coverage.
 
-Build a compact working table or diagram, not a persistent registry. Map user
-goals to owning skills and trace relevant relationships: reads a reference,
-executes a helper, invokes a workflow, produces or consumes an artifact, and
-depends on a package or runtime feature. Include metadata, manifests, scripts,
-assets, and maintenance machinery where they govern those relationships. When
-auditing or pruning instruction text, record byte sizes by load tier
-(always-loaded vs. on-demand) and classify claims per
-[code over prose](references/architecture.md#code-over-prose).
+Build a compact working table or diagram from that inventory, not a persistent
+registry. Map user goals to owning skills and trace relevant relationships:
+reads a reference, executes a helper, invokes a workflow, produces or consumes
+an artifact, and depends on a package or runtime feature. Classify material
+claims per [code over prose](references/architecture.md#code-over-prose) when
+auditing or pruning instruction text.
 
 Read [composition and change](references/composition-and-change.md) before
 judging handoffs, cycles, shared outputs, or changes with multiple consumers.
@@ -75,13 +78,15 @@ owner, and available verification before restructuring it.
 ## Choose and apply the correction
 
 Keep a sound design. Otherwise choose the smallest coherent correction: replace
-enforceable prose with code, types, linters, self-describing CLIs, or tests and
-delete dead text (**enforce first, prune second**); repair a path or load
-condition; clarify a handoff; consolidate one duplicated owner; or change a
-capability boundary when distinct goals or change patterns justify it. Turn
-recurring failure modes into checks or tests rather than new prose. Do not add
-shared directories, helper skills, configuration, fallback searches, or
-infrastructure merely for visual consistency.
+enforceable validation and deterministic generation/mutation prose with code,
+types, linters, self-describing validator/mutator CLIs, or tests and delete dead
+text (**enforce first, prune second**, keeping **read-write parity** on strictly
+validated artifacts); repair a path or load condition; clarify a handoff;
+consolidate one duplicated owner; or change a capability boundary when distinct
+goals or change patterns justify it. Turn recurring failure modes into
+deterministic writers, checks, or tests rather than new prose. Do not add shared
+directories, helper skills, configuration, fallback searches, or infrastructure
+merely for visual consistency.
 
 For local maintenance, re-read source and compare with the captured state
 before writing. Reconcile concurrent changes and preserve unrelated edits.

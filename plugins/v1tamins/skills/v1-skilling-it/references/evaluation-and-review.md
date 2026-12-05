@@ -50,6 +50,14 @@ settle model-relative questions by prose debate alone.
 
 Review every instruction for:
 
+- **code or schema restatement**: prose repeats flags, fields, enums, or
+  layouts already visible in code or `--describe-schema`; delete it and point to
+  the canonical code or CLI;
+- **mechanical validation or write-path prose**: prose encodes format checks,
+  paired-file invariants, scaffolding, splicing, sort order, hashes, or locks
+  that belong in a validator or deterministic generator/mutator; enforce in code
+  first, verify read-write parity, then delete the prose (see
+  [code over prose](../../v1-bigxtha-plugin/references/architecture.md#code-over-prose));
 - **duplication**: the same meaning has more than one home; consolidate it;
 - **sediment**: guidance no longer affects the current contract; remove it;
 - **sprawl**: live guidance is too large for the path that needs it; disclose
@@ -124,8 +132,11 @@ downstream outputs separately and retain truthful partial or blocked outcomes.
 4. Compare with a no-skill or prior-version baseline when that comparison will
    reveal whether the skill caused the improvement or regression.
 5. Revise from observed failures, then rerun the affected cases and a small
-   regression set. Don't invent a universal runner. Use the repository's named
-   harness when one exists, and a documented manual rubric otherwise.
+   regression set. Treat throwaway inline scripts written by the agent to
+   assemble or splice governed artifacts—or repeated validator rejections on
+   mechanical formatting—as a missing generator/mutator finding rather than a
+   passing recovery run. Don't invent a universal runner. Use the repository's
+   named harness when one exists, and a documented manual rubric otherwise.
 
 ## Audit without mutation
 
