@@ -6,33 +6,28 @@ own runtime, but they don't rewrite this protocol.
 
 ## Classification and precedence
 
-- **[Protocol]** means the rule comes from the
-  [Agent Skills specification](https://agentskills.io/specification).
-- **[General guidance]** means the rule is an authoring recommendation rather
-  than a format requirement.
-- **[Protocol]** Apply protocol requirements before host extensions.
-- **[General guidance]** When sources conflict, keep the portable protocol in
-  the shared `SKILL.md`. Put host-specific behavior only in that host's
-  adapter.
+- **[Protocol]** Rules come from the
+  [Agent Skills specification](https://agentskills.io/specification). Apply
+  protocol requirements before host extensions.
+- **[General guidance]** Authoring recommendations rather than format
+  requirements. When sources conflict, keep the portable protocol in the shared
+  `SKILL.md` and put host-specific behavior only in that host's adapter.
 
 ## Required portable shape
 
-- **[Protocol]** Create a directory containing `SKILL.md`.
-- **[Protocol]** Begin `SKILL.md` with YAML frontmatter and follow it with
-  Markdown instructions.
-- **[Protocol]** Include `name` and `description` in frontmatter.
-- **[Protocol]** Make `name` 1-64 characters using lowercase ASCII letters,
-  digits, and hyphens only. Don't start or end with a hyphen, use consecutive
-  hyphens, or differ from the parent directory name.
-- **[Protocol]** Make `description` non-empty and no longer than 1024
-  characters. Describe both what the skill does and when an agent should use
-  it, including task-relevant keywords.
-- **[Protocol]** Treat `license`, `compatibility`, `metadata`, and
-  `allowed-tools` as optional fields. Keep `compatibility` within 500
-  characters and use it only for environment requirements. Treat
-  `allowed-tools` as experimental because client support varies.
-- **[Protocol]** Store extra metadata as string-to-string entries. Use
-  reasonably unique keys so they don't collide.
+Mechanical shape, field types, name regex/directory parity, length limits, and
+link-containment rules are enforced by
+[lint_skill.py](../scripts/lint_skill.py) (`--host portable --json`). Query
+`--describe-schema portable` for live limits, allowed fields, and finding codes.
+
+Judgment rules the linter cannot check:
+
+- **[Protocol]** Write `description` to state both what the skill does and when
+  an agent should activate it, including task-relevant keywords.
+- **[Protocol]** Use optional `compatibility` only for environment requirements.
+  Treat `allowed-tools` as experimental because client support varies.
+- **[Protocol]** Choose reasonably unique keys in `metadata` so entries don't
+  collide across tools.
 
 Minimal portable example:
 
@@ -50,102 +45,87 @@ item with its impact and a proposed correction.
 
 ## Optional resources
 
-- **[Protocol]** Put executable code in `scripts/`, on-demand documentation in
-  `references/`, and static output resources in `assets/` when they are needed.
-- **[General guidance]** Create a resource only when a concrete use case needs
-  it. Don't scaffold empty directories or placeholder files.
-- **[General guidance]** Add a script when deterministic behavior or repeatedly
-  rewritten code justifies it. Add a reference when task-specific knowledge is
-  too detailed for the core workflow. Add an asset when the output consumes a
-  template, image, data file, or other static resource.
-- **[Protocol]** Keep scripts self-contained or document their dependencies,
-  return helpful errors, and handle known edge cases.
-- **[General guidance]** Keep one source of truth for each instruction. Don't
-  duplicate detailed material between `SKILL.md` and a reference.
+- **[Protocol]** Put executable code in `scripts/`, on-demand docs in
+  `references/`, and static output files in `assets/` only when needed. Keep
+  scripts self-contained or document dependencies, return helpful errors, and
+  handle known edge cases.
+- **[General guidance]** Create a resource only for a concrete use case; never
+  scaffold empty directories or placeholders. Add a script for deterministic or
+  repeatedly rewritten code, a reference for detailed task knowledge, and an
+  asset for static output inputs. Keep one source of truth—don't duplicate
+  details between `SKILL.md` and a reference.
 
 ## Progressive disclosure and file references
 
+[lint_skill.py](../scripts/lint_skill.py) checks package-relative links, rejects
+`file:` URIs and escaping paths/symlinks, warns on multi-hop reference chains,
+and emits an advisory warning above 500 body lines.
+
+Authoring judgments:
+
 - **[Protocol]** Assume clients load `name` and `description` for discovery,
-  load the complete `SKILL.md` after activation, and load bundled resources
-  only when required.
-- **[General guidance]** The specification recommends a body below 5,000
-  tokens and a main file under 500 lines. These are authoring recommendations,
-  not format validity limits or demonstrated reliability thresholds. Choose
-  disclosure from the workflow's needs; don't shorten away required behavior.
-- **[Protocol]** Reference bundled files with paths relative to the skill root.
-- **[Protocol]** Keep file references one level deep from `SKILL.md`. Don't
-  chain a reference that only another reference can reveal.
+  load `SKILL.md` after activation, and load bundled resources on demand.
+- **[General guidance]** The spec's ~5,000-token / 500-line body targets are
+  authoring guidance, not format validity limits or proven reliability
+  thresholds. Choose disclosure from workflow needs; don't shorten away
+  required behavior.
 - **[General guidance]** Link every required resource directly from `SKILL.md`
-  and state the condition that makes the agent load or run it.
-- **[General guidance]** References add a loading dependency. Put the load
-  instruction before the governed action and check access when that branch is
-  exercised. An important rule in an unread reference cannot govern execution.
-- **[General guidance]** Add a compact table of contents when a long reference
-  would otherwise hide its scope during preview.
+  with its load condition, placed before the action it governs—an unread
+  reference cannot govern execution. Add a compact table of contents when a
+  long reference would hide its scope during preview.
 
 ## Authoring contract
 
-- **[General guidance]** Capture concrete use cases, positive and negative
-  triggers, expected outputs, edge cases, dependencies, required permissions,
-  and success criteria you can check before drafting instructions.
-- **[General guidance]** Keep one portable `SKILL.md` for all requested
-  runtimes. Add only conditional host metadata or host-specific notes; don't
-  maintain parallel runtime-specific bodies.
-- **[General guidance]** Match how exact you are to the risk. Use flexible
-  prose when several approaches are valid. Use a parameterized procedure when
-  one pattern is preferred. Use exact commands or scripts when a wrong
-  sequence is costly.
-- **[General guidance]** Use an exact template only when later steps depend on
-  that shape as a contract. Label adaptable formats as defaults so the agent
-  doesn't mistake a suggestion for a schema.
-- **[General guidance]** Prefer concrete input/output examples when wording or
-  output shape matters. Include at least one boundary or failure example when
-  a happy-path example could conceal unsafe behavior.
-- **[General guidance]** For branching workflows, name the decision first and
-  make each branch's entry condition explicit. Move a large branch into a
-  direct reference and name the condition for loading it.
-- **[General guidance]** For quality-critical work, define a feedback loop
-  with an artifact, a validation command or observable check, a correction
-  step, and a stop condition. Don't use an unchecked "validate and improve"
-  instruction.
+- **[General guidance]** Before drafting, capture concrete use cases, positive
+  and negative triggers, expected outputs, edge cases, dependencies,
+  permissions, and checkable success criteria.
+- **[General guidance]** Keep one portable `SKILL.md` across runtimes; add only
+  conditional host metadata rather than parallel runtime-specific bodies.
+- **[General guidance]** Match specificity to risk: flexible prose when several
+  approaches work, a parameterized procedure when one pattern is preferred, and
+  exact commands or scripts when a wrong sequence is costly.
+- **[General guidance]** Use an exact template only when downstream steps
+  depend on that shape as a contract; label adaptable formats as defaults.
+  Prefer concrete input/output examples, including at least one boundary or
+  failure example when a happy path could conceal unsafe behavior.
+- **[General guidance]** For branching workflows, name the decision and entry
+  condition first; move large branches to directly linked references.
+- **[General guidance]** For quality-critical work, define a feedback loop with
+  an artifact, an observable check, a correction step, and a stop condition—not
+  an unchecked "validate and improve" step.
 - **[General guidance]** Keep an instruction only when it changes a trigger,
   gate, artifact, command, threshold, example, failure mode, or stop rule.
-- **[General guidance]** Treat a project-local skill as valid when it provides
-  an on-demand workflow or reference set. Put always-loaded project facts and
-  conventions in the project's instruction files instead.
+- **[General guidance]** Use a project-local skill for on-demand workflows or
+  references; keep always-loaded project facts in project instruction files.
 
 ## Validation
 
-- **[Protocol]** Validate the folder against the Agent Skills format; the
-  specification recommends `skills-ref validate ./path/to/skill`.
-- **[General guidance]** Also validate the selected host adapter, local
-  repository rules, direct links, executable resources, privacy, routing, and
-  representative behavior before claiming completion.
-- **[General guidance]** Report the editable Canonical Source separately from
-  installs, uploads, caches, packages, or other derived Deployment Targets.
-- **[General guidance]** Re-read the Canonical Source before an edit. Don't
-  edit a runtime cache or opaque upload as though it were authoritative.
+- **[Protocol]** Run [lint_skill.py](../scripts/lint_skill.py)
+  (`<skill-dir> --host portable --json`, or `skills-ref validate` if available)
+  to verify portable format and link containment.
+- **[General guidance]** Also validate the selected host adapter, local repo
+  rules, executable resources, privacy, routing, and representative behavior
+  before claiming completion. Report the editable Canonical Source separately
+  from derived Deployment Targets, and re-read the Canonical Source before
+  editing rather than editing a cache or opaque upload.
 
 ## Conditional v1tamins house rules
 
-Apply this section only when `plugins/v1tamins/skills/` is the selected
-Canonical Source. These are repository rules, not Agent Skills requirements.
+Apply only when `plugins/v1tamins/skills/` is the selected Canonical Source
+(repository rules, not universal Agent Skills requirements):
 
-- **[v1tamins]** Prefix the skill directory and frontmatter name with `v1-`.
-- **[v1tamins]** Add `agents/openai.yaml` using the repository's current
-  metadata and invocation-policy schema; keep the portable workflow in the one
-  shared `SKILL.md` consumed by both runtime manifests.
-- **[v1tamins]** Don't add a per-skill settings file or a second
-  runtime-specific skill body.
-- **[v1tamins]** Verify affected invocation and routing behavior proportionately
-  when description, invocation posture, OpenAI metadata, or routing-relevant
-  guidance changes, using the repository's current verification workflow.
+- **[v1tamins]** Prefix the skill directory and frontmatter `name` with `v1-`.
+- **[v1tamins]** Add `agents/openai.yaml` matching the repo's metadata and
+  invocation-policy schema; keep one shared `SKILL.md` across both manifests
+  with no per-skill settings file or second body.
+- **[v1tamins]** Verify invocation and routing behavior proportionately when
+  description, posture, OpenAI metadata, or routing guidance changes.
 - **[v1tamins]** Review `v1-menu` whenever a skill is added, renamed, removed,
   or changes invocation posture.
-- **[v1tamins]** Add a Changeset for a distributable change; don't hand-edit
-  package or plugin versions or `CHANGELOG.md`.
-- **[v1tamins]** Run `scripts/validate-plugin.sh --verbose` and the
-  repository's privacy and portability scan before completion.
+- **[v1tamins]** Add a Changeset for distributable changes; don't hand-edit
+  package/plugin versions or `CHANGELOG.md`.
+- **[v1tamins]** Run `scripts/validate-plugin.sh --verbose` and the repo's
+  privacy/portability scan before completion.
 
 ## Source
 
