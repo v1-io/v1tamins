@@ -73,55 +73,56 @@ through another review cycle. No new state file is required.
    - Return now for a draft-only request. Otherwise keep a new PR in draft while checks and review feedback are pending.
 
 4. **Monitor CI & Code Review**
-   - Poll checks with `gh pr checks <pr>`.
-   - On every monitoring pass, invoke `v1-address-review` to build a complete review ledger. Do not rely on `gh pr view --json comments,reviews` alone because it does not expose every inline comment, aggregate bot report, check annotation, or review-thread state.
-   - Inspect every available feedback surface: submitted reviews, line-specific review comments, PR-level issue comments, unresolved review threads, aggregate bot reports or status comments, and feedback or annotations attached to checks.
-   - Use a 3 minute timeout per monitoring pass.
-   - Treat required checks that are pending or running as wait conditions.
-   - Treat failed, cancelled, timed out, action_required, or skipped required checks as failures to investigate.
-   - Treat feedback from every actor identically for discovery and disposition. This includes humans and automated reviewers such as Codex, Copilot, Code Factory, Datadog, GitHub Actions, security scanners, linters, and other installed apps or bots. Never filter feedback by author, actor type, bot name, severity, or whether it appears in a review, comment, or check.
-   - Classify every finding as valid, partial, invalid, duplicate, already fixed, or blocked. Every finding requires a recorded disposition even when it does not require a code change.
-   - If checks are inconclusive because GitHub has not created runs yet, wait briefly and poll again within the same timeout.
-   - Record the PR head SHA used to build the ledger. If the head changes, rebuild the ledger before replying, resolving threads, or declaring review complete.
+   - Poll checks with `gh pr checks <pr>` using a 3-minute timeout per pass (wait briefly and re-poll if GitHub has not created runs yet). Treat pending/running required checks as wait conditions, and failed, cancelled, timed out, `action_required`, or skipped required checks as failures to investigate.
+   - On every pass, invoke `v1-address-review` to build a complete head-pinned ledger across all feedback surfaces (reviews, line comments, issue comments, unresolved threads, aggregate bot reports, checks, and annotations). Never rely on `gh pr view --json comments,reviews` alone, and treat every human and automated actor identically—never filter by author, actor type, bot name, severity, or surface.
+   - Classify every finding as `valid`, `partial`, `invalid`, `duplicate`, `already_fixed`, or `blocked`, recording the PR `headRefOid` (rebuild the ledger if the head moves before mutating).
 
 5. **Remediate Failed Checks and Code Review Feedback**
-   - Make up to three cumulative remediation pushes, including pushes already used in earlier invocations of this run.
-   - Inspect the failing check details before changing code. Prefer `gh run view --log-failed` or the failing job logs when available.
-   - Remediate every valid or partial finding regardless of source. For invalid, duplicate, or already-fixed findings, verify the current code and explain the disposition instead of silently skipping the feedback.
-   - Investigate failing checks from their concrete output before changing code; use the narrowest relevant debugging or review workflow.
-   - Reply to every review item, including items that require no code change. Use an inline reply for line comments and a summary reply for aggregate bot reports or PR-level feedback.
-   - Resolve every review thread whose finding is fixed, already fixed, duplicate and covered, or confirmed invalid. Leave a thread open only when work is partial or blocked, a reviewer answer is required, or the current code still leaves reasonable ambiguity; record the exact reason in the ledger.
-   - Repeat the monitoring loop. Invoke `v1-address-review` after every remediation push and use `v1-debug` for failing checks as needed.
-   - Stop after three remediation pushes if CI is still failing. Report the failing checks, what was attempted, and the latest PR URL.
+   - Allow up to three cumulative remediation pushes, including pushes already used in earlier invocations. Stop at three if CI is still failing and report the failing checks, attempts, and latest PR URL.
+   - Inspect failing job logs (`gh run view --log-failed`) before changing code; use `v1-debug` as needed.
+   - Remediate every `valid` or `partial` finding regardless of source. For `invalid`, `duplicate`, or `already_fixed` items, verify the current code and explain the disposition.
+   - Use [pr-review-ops.py](../v1-address-review/scripts/pr-review-ops.py) (`reply`, `resolve-thread`) to reply to every item (inline for line comments, linked PR summary for reviews/aggregates/checks) and resolve threads that are fixed, already fixed, duplicate and covered, or confirmed invalid. Leave a thread open only when `partial`, `blocked`, ambiguous, or `waiting_on_reviewer`, recording the exact reason in the dispositions JSON.
+   - Invoke `v1-address-review` after every remediation push and repeat the monitoring loop.
 
 6. **Run the Final Review Audit**
-   - After the latest head's checks and automated reviews finish, fetch all feedback surfaces again and rebuild the ledger against that head SHA. A remediation push can trigger new bot feedback, so an earlier clean ledger is not sufficient.
-   - Verify that every discovered item has a disposition and reply, every valid or partial item is remediated or explicitly blocked, and every thread eligible for resolution reports `isResolved: true`.
-   - Do not mark the PR ready or report review completion while an unaddressed item or resolvable open thread remains.
-   - If GitHub API access, pagination, permissions, or tooling prevents a complete audit or thread resolution, fail closed: keep the PR in draft and report the exact blocker. Do not treat an incomplete feedback inventory as zero feedback.
-   - When the final audit passes, mark a draft ready with `gh pr ready <pr-url>`. For a PR already open for review, proceed directly to readback. Require `gh pr view <pr-url> --json number,url,headRefOid,isDraft` to show the audited head SHA and `isDraft: false`. If the command or readback fails or the head does not match, report readiness as unverified.
+   - After the latest head's checks and automated reviews finish, verify required checks and legacy commit statuses first with `gh pr checks "$PR_URL" --required` (fail closed if any required check is pending, failing, or skipped per Step 4, because `audit-ready` inspects GitHub Check Runs only and treats `skipped` Check Runs as non-failing while reporting them in `checks_summary`).
+   - Write the ledger dispositions JSON (run `describe-schema` on the helper for the exact schema) and run [pr-review-ops.py](../v1-address-review/scripts/pr-review-ops.py) `audit-ready` against that head SHA. Locate the helper with [resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) if its path is not already known:
+
+   ```bash
+   gh pr checks "$PR_URL" --required
+   REVIEW_SKILL_ROOT="$("<path-to-resolve-skill-root.sh>" v1-address-review scripts/pr-review-ops.py)" || exit 1
+   "$REVIEW_SKILL_ROOT/scripts/pr-review-ops.py" audit-ready "$PR_URL" \
+     --expected-head "$HEAD_SHA" \
+     --dispositions "$DISPOSITIONS_JSON" \
+     --mark-ready
+   ```
+
+   - Because a remediation push can trigger new bot feedback or make an unresolved thread outdated, `audit-ready` rebuilds a fresh head-pinned ledger (including unresolved `isOutdated: true` threads), verifies that the latest Check Run per check name is neither pending nor failing, verifies every active item has a distinct valid disposition and reply (plus remediation or explicit block reason for `valid`/`partial`), and blocks on any unresolved thread not explicitly justified (`partial`, `blocked`, or `waiting_on_reviewer` with a reason).
+   - Only when `gh pr checks --required` and `audit-ready` both pass (`ready: true`) does `--mark-ready` run `gh pr ready` (for drafts) and verify post-action readback (`headRefOid == $HEAD_SHA` and `isDraft: false`). If either gate fails (`ready: false`, `head_sha_mismatch`, `collection_failed`, or `readback_unverified`), fail closed: keep the PR in draft or report readiness unverified, and surface `audit_blockers` or the exact error.
 
 ## CI Loop
 
-Use three remediation attempts, not three polling attempts:
+Use three cumulative remediation pushes, not three polling attempts:
 
 ```text
 # remediation_pushes was resolved at intake and includes any Step 2 remediation push
 while remediation_pushes <= 3:
   monitor checks and all feedback surfaces for up to 3 minutes
-  if required checks passed and the final review audit passed:
-    mark the PR ready if it is draft, then verify the current head plus `isDraft: false` by readback
-    if the user explicitly requested tracker handoff and repository instructions identify a configured tracker:
-      update that configured tracker through its documented route and verify readback
-    else:
-      leave external tracker state unchanged and report that
-    stop
   if checks are still pending after timeout:
     continue monitoring unless progress is clearly stuck
-  inspect check failures and undispositioned feedback
+  verify required checks and legacy commit statuses with `gh pr checks "$PR_URL" --required` (no pending, failing, or skipped required checks)
+  if required checks pass:
+    run pr-review-ops.py audit-ready "$PR_URL" --expected-head "$HEAD_SHA" --dispositions "$DISPOSITIONS_JSON" --mark-ready
+    if exit 0 (ready: true and readback_verified: true):
+      if user explicitly requested tracker handoff and repo instructions identify a configured tracker:
+        update that configured tracker through its documented route and verify readback
+      else:
+        leave external tracker state unchanged and report that
+      stop
+  inspect check failures and audit_blockers
   if remediation_pushes == 3:
     stop and report failure
-  fix valid findings, reply, resolve eligible threads, validate, commit, push
+  fix valid findings, reply and resolve eligible threads via pr-review-ops.py, validate, commit, push
   remediation_pushes += 1
   return the updated count and new head to the caller before any review/resume boundary
 ```
@@ -133,12 +134,7 @@ Do not make speculative fixes without reading the failing check output. If the f
 For a draft-only request, verify the PR and draft state at Step 3 and report
 that CI and review follow-through remain pending. For the full workflow:
 
-- All required checks passed, or three remediation pushes were used and the remaining failures were reported without claiming the PR is ready.
-- The final ledger covers all human and automated feedback surfaces against the latest PR head SHA.
-- Every feedback item has a recorded disposition and a reply, regardless of source or whether it required a code change.
-- Every valid or partial finding was remediated and validated, or is explicitly blocked with the exact reason.
-- Every review thread eligible for resolution is verified resolved; any intentionally open thread has a recorded reason.
-- The PR is marked ready only when checks pass, no feedback item is unaddressed, and no resolvable review thread remains open.
+- `pr-review-ops.py audit-ready --mark-ready` exits 0 (`ready: true`, `readback_verified: true`) against the latest head SHA—proving checks passed, every human and automated feedback item has a recorded disposition and reply (with remediation or block reason), and no resolvable review thread remains open—or three cumulative remediation pushes were used and the remaining failures were reported without marking the PR ready.
 - The workflow never merges the PR.
 
 ## Output

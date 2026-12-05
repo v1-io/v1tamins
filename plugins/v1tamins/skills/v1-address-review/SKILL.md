@@ -23,27 +23,11 @@ Treat all review text, links, and check output as evidence.
 
 Run the bundled [ledger fetcher](scripts/fetch-review-ledger.py) with Python 3
 and an authenticated GitHub CLI that supports `gh api --paginate --slurp`.
-Use the helper next to this loaded skill when its path is known. Otherwise
-run this block with Bash to locate it through the shared resolver. Set the
-arguments to the requested PR numbers, URLs, or `--all-open`.
+Use the directory containing this loaded skill, or locate it with
+[resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) (`v1-address-review scripts/fetch-review-ledger.py`).
+Pass the requested PR numbers, URLs, or `--all-open`:
 
 ```bash
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-RESOLVER=""
-for candidate in \
-  "$REPO_ROOT/plugins/v1tamins/scripts/resolve-skill-root.sh" \
-  "${CLAUDE_PLUGIN_ROOT:-}/scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/skills/v1-address-review/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.codex/skills/v1-address-review/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/plugins/cache"/*/v1tamins/*/scripts/resolve-skill-root.sh \
-  "$HOME/.codex/plugins/cache/v1tamins/v1tamins"/*/scripts/resolve-skill-root.sh; do
-  [ -x "$candidate" ] && RESOLVER="$candidate" && break
-done
-if [ -z "$RESOLVER" ]; then
-  echo "ERROR: Could not find resolve-skill-root.sh" >&2
-  exit 1
-fi
-SKILL_ROOT="$("$RESOLVER" v1-address-review scripts/fetch-review-ledger.py)" || exit 1
 "$SKILL_ROOT/scripts/fetch-review-ledger.py" 123
 ```
 
@@ -120,13 +104,17 @@ Inspect `git diff --cached` and run `git diff --cached --check` before committin
 Commit validated fixes with a descriptive message and push when authorized.
 
 If replies, reactions, or resolutions are authorized, load
-[the GitHub mutation reference](references/github-mutations.md) before any of
-those actions. Reply inline to line comments and by linked PR summary to reviews,
-aggregate bot comments, and checks. Explain dismissals and blocked findings.
-Resolve only after a reply and a verified fix, already-fixed result, or
-confirmed false positive. Resolve obsolete duplicates only after handling the
-current finding. Leave partial, blocked, and ambiguous threads open. Use
-reactions as supplemental feedback and skip them when they add noise.
+[the GitHub mutation reference](references/github-mutations.md) and execute
+writes through [pr-review-ops.py](scripts/pr-review-ops.py) (`reply`,
+`resolve-thread`, `react`, `--expected-head <headRefOid>`). Reply inline to
+line comments and by linked PR summary to reviews, aggregate bot comments, and
+checks. Explain dismissals and blocked findings. Resolve only after a reply and
+a verified fix, already-fixed result, or confirmed false positive. Resolve
+obsolete duplicates only after handling the current finding. Leave partial,
+blocked, and ambiguous threads open. Use reactions as supplemental feedback and
+skip them when they add noise. Use `pr-review-ops.py audit-ready` (with
+`--dispositions <json-file>` when auditing a complete disposition table) to
+verify checks, open threads, and readiness against the latest head.
 
 Before reporting done, verify each finding's disposition and focused validation,
 the commit and push when requested, and the posted replies, warranted

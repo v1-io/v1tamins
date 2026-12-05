@@ -43,3 +43,9 @@ Do not inherit its folder counts or host claims as universal rules. If future
 work copies or substantively adapts material, inspect the license and notices
 at that revision, retain required attribution, and record modifications before
 shipping. A surrounding repository's license label does not replace that check.
+
+The code-over-prose classification and blinded ablation workflow synthesize
+public engineering practice (including Lauren Tan / `@poteto`'s instruction
+ablation method, December 2026:
+https://x.com/poteto/status/2128595523787431957), adapted with plugin-specific
+load-tier and scope guardrails.
