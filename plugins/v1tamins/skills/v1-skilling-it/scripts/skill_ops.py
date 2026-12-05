@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-import fcntl
 import hashlib
 import importlib.util
 import json
@@ -29,7 +28,7 @@ import re
 import stat
 import sys
 import tempfile
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 
 SCHEMA_VERSION = "1.1"
@@ -269,11 +268,27 @@ def _default_new_file_mode() -> int:
     return 0o666 & ~umask
 
 
+def _shared_lock_dir(skill_dir: Path) -> Path:
+    """Choose a lock directory shared across callers regardless of per-process TMPDIR."""
+    if os.name == "posix":
+        posix_tmp = Path(os.path.realpath("/tmp"))
+        if posix_tmp.is_dir() and os.access(posix_tmp, os.W_OK):
+            return posix_tmp
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        cand = Path(local_app)
+        if cand.is_dir() and os.access(cand, os.W_OK):
+            return cand
+    if skill_dir.parent.is_dir() and os.access(skill_dir.parent, os.W_OK):
+        return skill_dir.parent
+    return Path(tempfile.gettempdir())
+
+
 @contextmanager
 def _skill_lock(skill_dir: Path) -> Iterator[None]:
-    """Serialize cooperating writers per canonical skill directory without polluting it."""
+    """Serialize cooperating writers per canonical skill directory regardless of TMPDIR."""
     lock_key = hashlib.sha256(str(skill_dir).encode("utf-8")).hexdigest()[:24]
-    lock_path = Path(tempfile.gettempdir()) / f"v1-skill-ops-{lock_key}.lock"
+    lock_path = _shared_lock_dir(skill_dir) / f"v1-skill-ops-{lock_key}.lock"
     try:
         fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
     except OSError as exc:
@@ -281,24 +296,48 @@ def _skill_lock(skill_dir: Path) -> Iterator[None]:
             "io_error",
             str(lock_path),
             f"Could not open lock file '{lock_path}': {exc}",
-            "Ensure temporary directory is writable.",
+            "Ensure lock directory is writable.",
         ) from exc
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    except OSError as exc:
-        raise OpsError(
-            "io_error",
-            str(lock_path),
-            f"Could not acquire lock for '{skill_dir}': {exc}",
-            "Retry once concurrent file operations finish.",
-        ) from exc
-    finally:
+    if os.name == "posix":
+        import fcntl  # Lazy import so Windows read-only commands never fail on startup
+
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        except OSError:
-            pass
-        os.close(fd)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        except OSError as exc:
+            raise OpsError(
+                "io_error",
+                str(lock_path),
+                f"Could not acquire lock for '{skill_dir}': {exc}",
+                "Retry once concurrent file operations finish.",
+            ) from exc
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            os.close(fd)
+    else:
+        import msvcrt
+
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+            yield
+        except OSError as exc:
+            raise OpsError(
+                "io_error",
+                str(lock_path),
+                f"Could not acquire lock for '{skill_dir}': {exc}",
+                "Retry once concurrent file operations finish.",
+            ) from exc
+        finally:
+            try:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            os.close(fd)
 
 
 def _detect_lexical_package_root(abs_skill: Path) -> Path:
@@ -861,21 +900,15 @@ def _apply_posture_parity(
                 "Pass a JSON array of non-empty side-effect strings (or [] for none).",
             )
 
-    # Require agents/openai.yaml (or enough interface data to create it) if OpenAI policy fields
-    # are requested or --host includes openai and no adapter exists.
-    needs_openai_adapter = (
-        host in ("openai", "all")
-        or requested_side_effects is not None
-        or requested_posture is not None
-    )
-    if oa is None and needs_openai_adapter and (
-        requested_side_effects is not None or requested_posture is not None or host in ("openai", "all")
-    ):
+    # Require agents/openai.yaml (or enough interface data to create it) ONLY when the
+    # request actually asks to persist OpenAI posture/side_effects (not on frontmatter-only
+    # updates to a valid portable skill under default --host all).
+    if oa is None and (requested_side_effects is not None or requested_posture is not None):
         raise OpsError(
             "invalid_payload",
             str(skill_dir / lint_mod.OPENAI_METADATA_RELPATH),
             "agents/openai.yaml does not exist yet, so OpenAI posture/side_effects cannot be persisted without interface metadata.",
-            "Include openai.interface.{display_name, short_description, default_prompt} in the request to create agents/openai.yaml, or pass --host portable/anthropic.",
+            "Include openai.interface.{display_name, short_description, default_prompt} in the request to create agents/openai.yaml, or omit OpenAI policy fields.",
         )
 
     if requested_side_effects is not None and oa is not None:
@@ -984,23 +1017,36 @@ def _validate_links_in_text(
         if target.lower().startswith("file:"):
             findings.append(
                 lint_mod._make_finding(
-                    code="file_uri_forbidden",
+                    code="file_uri_link",
                     severity="error",
                     host="portable",
                     path=rel_src,
                     line=line_no,
-                    message=f"Local link '{raw_target}' uses a forbidden file:// URI.",
-                    action="Replace with a package-relative Markdown path.",
+                    message=f"Link '{raw_target}' uses a file: URI.",
+                    action="Replace the file: URI with a package-relative path.",
                 )
             )
             continue
         if lint_mod.SCHEME_RE.match(target):
             continue
-        path_part = target.split("#", 1)[0]
+        path_part = target.split("#", 1)[0].strip()
         if not path_part:
             continue
+        if os.path.isabs(path_part):
+            findings.append(
+                lint_mod._make_finding(
+                    code="link_escapes_root",
+                    severity="error",
+                    host="portable",
+                    path=rel_src,
+                    line=line_no,
+                    message=f"Link '{path_part}' uses an absolute path outside the allowed root.",
+                    action="Replace the absolute path with a relative path inside the skill or plugin package.",
+                )
+            )
+            continue
 
-        candidate = Path(os.path.normpath(str(md_virtual_path.parent / path_part)))
+        candidate = Path(os.path.normpath(os.path.join(str(md_virtual_path.parent), path_part)))
         if not lint_mod._is_within(candidate, allowed_root):
             findings.append(
                 lint_mod._make_finding(
@@ -1143,7 +1189,28 @@ def _validate_candidate_full(
             ref_real = Path(os.path.realpath(ref_md))
             if not lint_mod._is_within(ref_real, allowed_root):
                 continue
-            ref_targets = lint_mod._validate_links_in_file(ref_real, skill_dir, allowed_root, findings)
+            try:
+                ref_text = ref_real.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                findings.append(
+                    lint_mod._make_finding(
+                        code="unreadable_file",
+                        severity="error",
+                        host="portable",
+                        path=lint_mod._rel_display(ref_real, skill_dir),
+                        message=f"Could not read '{lint_mod._rel_display(ref_real, skill_dir)}' as UTF-8 ({type(exc).__name__}).",
+                        action="Ensure the file is readable UTF-8 text.",
+                    )
+                )
+                continue
+            ref_targets = _validate_links_in_text(
+                ref_text,
+                ref_real,
+                skill_dir,
+                allowed_root,
+                findings,
+                overlaid_paths=overlaid,
+            )
             for target in sorted(ref_targets):
                 if target != ref_real and lint_mod._is_within(target, refs_dir) and target not in direct_ref_targets:
                     findings.append(
@@ -1195,8 +1262,15 @@ def _validate_candidate_full(
     return lint_mod._finalize_report(skill_dir, allowed_root, host, findings)
 
 
-def _atomic_write_bytes(path: Path, data: bytes, *, mode: int | None = None, exclusive: bool = False) -> None:
-    """Write bytes atomically via temp sibling, preserving permissions (or default umask mode)."""
+def _atomic_write_bytes(
+    path: Path,
+    data: bytes,
+    *,
+    mode: int | None = None,
+    exclusive: bool = False,
+    on_published: Callable[[Path], None] | None = None,
+) -> None:
+    """Write bytes atomically via temp sibling, invoking on_published immediately upon target creation."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if mode is None:
         if path.exists() and not path.is_symlink():
@@ -1227,11 +1301,15 @@ def _atomic_write_bytes(path: Path, data: bytes, *, mode: int | None = None, exc
                     f"Target '{path}' was created concurrently before init could commit.",
                     "Use 'upsert-metadata' to update an existing skill or pick a new directory.",
                 ) from exc
+            if on_published is not None:
+                on_published(path)
             os.unlink(tmp_name)
             tmp_name = None
         else:
             os.replace(tmp_name, path)
             tmp_name = None
+            if on_published is not None:
+                on_published(path)
     except OpsError:
         raise
     except OSError as exc:
@@ -1269,7 +1347,13 @@ def cmd_inspect(skill_dir_arg: str, host: str, root_arg: str | None) -> dict[str
 
     skill_bytes = skill_md_path.read_bytes()
     fm_text, _body_bytes, fm_start, _nl = _split_frontmatter_bytes(skill_bytes)
-    fm_data = lint_mod.parse_yaml(fm_text, start_line=fm_start)[0] if fm_text is not None else None
+    fm_data: dict[str, Any] | None = None
+    if fm_text is not None:
+        try:
+            parsed_fm = lint_mod.parse_yaml(fm_text, start_line=fm_start)[0]
+            fm_data = parsed_fm if isinstance(parsed_fm, dict) else None
+        except (lint_mod.YamlParseError, UnicodeDecodeError):
+            fm_data = None
 
     openai_data: dict[str, Any] | None = None
     openai_digest: str | None = None
@@ -1453,11 +1537,19 @@ def cmd_init(
             existed_agents_dir = openai_path.parent.exists()
             created_files: list[Path] = []
             try:
-                _atomic_write_bytes(skill_md_path, skill_md_bytes, exclusive=True)
-                created_files.append(skill_md_path)
+                _atomic_write_bytes(
+                    skill_md_path,
+                    skill_md_bytes,
+                    exclusive=True,
+                    on_published=created_files.append,
+                )
                 if openai_bytes is not None:
-                    _atomic_write_bytes(openai_path, openai_bytes, exclusive=True)
-                    created_files.append(openai_path)
+                    _atomic_write_bytes(
+                        openai_path,
+                        openai_bytes,
+                        exclusive=True,
+                        on_published=created_files.append,
+                    )
 
                 final_report = lint_mod.lint_skill(skill_dir, host=host)
                 if not final_report["ok"]:
@@ -1623,6 +1715,13 @@ def cmd_upsert_metadata(
                 f"Existing SKILL.md frontmatter failed YAML parsing: {exc.message} (line {exc.line}).",
                 "Fix YAML syntax in SKILL.md before running upsert-metadata.",
             ) from exc
+        if not isinstance(fm_data, dict):
+            raise OpsError(
+                "validation_failed",
+                str(skill_md_path),
+                f"Existing SKILL.md frontmatter must be a YAML mapping, got {type(fm_data).__name__}.",
+                "Repair SKILL.md frontmatter to be a YAML mapping before running upsert-metadata.",
+            )
 
         new_fm = dict(fm_data)
         for key in unset_fm:
@@ -1634,7 +1733,7 @@ def cmd_upsert_metadata(
         if orig_openai_bytes is not None:
             openai_nl = "\r\n" if b"\r\n" in orig_openai_bytes else "\n"
             try:
-                orig_openai_data, _ = lint_mod.parse_yaml(
+                parsed_openai, _ = lint_mod.parse_yaml(
                     orig_openai_bytes.decode("utf-8").replace("\r\n", "\n"), start_line=1
                 )
             except (lint_mod.YamlParseError, UnicodeDecodeError) as exc:
@@ -1644,6 +1743,14 @@ def cmd_upsert_metadata(
                     f"Existing agents/openai.yaml failed YAML parsing: {exc}.",
                     "Fix YAML syntax in agents/openai.yaml before running upsert-metadata.",
                 ) from exc
+            if not isinstance(parsed_openai, dict):
+                raise OpsError(
+                    "validation_failed",
+                    str(openai_path),
+                    f"Existing agents/openai.yaml must be a YAML mapping, got {type(parsed_openai).__name__}.",
+                    "Repair agents/openai.yaml to be a YAML mapping before running upsert-metadata.",
+                )
+            orig_openai_data = parsed_openai
 
         new_openai: dict[str, Any] | None = None
         if orig_openai_data is not None or openai_patch is not None:

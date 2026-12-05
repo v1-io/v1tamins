@@ -112,8 +112,11 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
 
             skill_mode = stat.S_IMODE(os.stat(target / "SKILL.md").st_mode)
             openai_mode = stat.S_IMODE(os.stat(target / "agents/openai.yaml").st_mode)
-            self.assertNotEqual(skill_mode, 0o600)
-            self.assertNotEqual(openai_mode, 0o600)
+            cur_umask = os.umask(0)
+            os.umask(cur_umask)
+            expected_new_mode = 0o666 & ~cur_umask
+            self.assertEqual(skill_mode, expected_new_mode)
+            self.assertEqual(openai_mode, expected_new_mode)
 
             # Preserves explicit mode across upsert-metadata
             os.chmod(target / "agents/openai.yaml", 0o644)
@@ -187,6 +190,193 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             proc = run_ops("init", str(target), "--request", json.dumps(payload), "--host", "all", "--root", str(root))
             self.assertNotEqual(proc.returncode, 0)
             self.assertFalse((target / "SKILL.md").exists())
+
+    def test_init_rolls_back_when_tmp_unlink_fails_after_link_succeeds(self) -> None:
+        """Inject an OSError on temp-file unlink right after os.link succeeds; SKILL.md must be rolled back."""
+        import importlib.util
+        from unittest import mock
+
+        spec = importlib.util.spec_from_file_location("skill_ops_rollback_test", SCRIPT)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "unlink-fail"
+            payload = {
+                "description": "Tests rollback on post-link temp cleanup failure.",
+                "openai": {
+                    "interface": {
+                        "display_name": "Unlink Fail",
+                        "short_description": "Test post-link rollback",
+                        "default_prompt": "Use $unlink-fail.",
+                    }
+                },
+            }
+            real_unlink = os.unlink
+            failed_once = {"done": False}
+
+            def flaky_unlink(p):
+                if not failed_once["done"] and ".skill-ops-" in str(p):
+                    failed_once["done"] = True
+                    raise OSError("injected cleanup failure")
+                return real_unlink(p)
+
+            with mock.patch("os.unlink", side_effect=flaky_unlink):
+                with self.assertRaises(mod.OpsError) as ctx:
+                    mod.cmd_init(str(target), json.dumps(payload), "all", str(root), False)
+            self.assertEqual(ctx.exception.code, "io_error")
+            self.assertFalse((target / "SKILL.md").exists())
+            self.assertFalse((target / "agents/openai.yaml").exists())
+
+    def test_concurrent_upserts_across_different_tmpdirs_never_lose_updates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "tmpdir-race"
+            init_payload = {
+                "description": "Tests cross-TMPDIR lock identity.",
+                "openai": {
+                    "interface": {
+                        "display_name": "Tmpdir Race",
+                        "short_description": "Initial",
+                        "default_prompt": "Use $tmpdir-race.",
+                    }
+                },
+            }
+            self.assertEqual(
+                run_ops("init", str(target), "--request", json.dumps(init_payload), "--host", "all", "--root", str(root)).returncode,
+                0,
+            )
+            digests = json.loads(run_ops("inspect", str(target), "--host", "all", "--root", str(root)).stdout)["digests"]
+            tmp_a = root / "tmp_a"
+            tmp_b = root / "tmp_b"
+            tmp_a.mkdir()
+            tmp_b.mkdir()
+
+            def run_with_tmpdir(td: Path, label: str):
+                env = {**os.environ, "TMPDIR": str(td)}
+                return subprocess.run(
+                    [
+                        sys.executable, str(SCRIPT), "upsert-metadata", str(target),
+                        "--request", json.dumps({"expected_digests": digests, "openai": {"interface": {"short_description": label}}}),
+                        "--host", "all", "--root", str(root),
+                    ],
+                    capture_output=True, text=True, check=False, env=env,
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f1 = pool.submit(run_with_tmpdir, tmp_a, "Edit A")
+                f2 = pool.submit(run_with_tmpdir, tmp_b, "Edit B")
+                results = [f1.result(), f2.result()]
+            self.assertEqual(sorted(r.returncode for r in results), [0, 1])
+            failed = [r for r in results if r.returncode == 1][0]
+            self.assertEqual(json.loads(failed.stderr)["error"]["code"], "conflict_digest_mismatch")
+
+    def test_unicode_escape_and_stdin_idempotency_and_paired_posture_sync(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "unicode-skill"
+            (target / "agents").mkdir(parents=True)
+            (target / "SKILL.md").write_text("---\nname: unicode-skill\ndescription: Unicode test.\n---\n# Unicode\n", encoding="utf-8")
+            # Write YAML with \U0001F600 escape in default_prompt
+            (target / "agents/openai.yaml").write_text(
+                'interface:\n'
+                '  display_name: "Unicode Skill"\n'
+                '  short_description: "Initial"\n'
+                '  default_prompt: "Show \\U0001F600"\n\n'
+                'policy:\n'
+                '  allow_implicit_invocation: true\n'
+                '  invocation_posture: implicit\n'
+                '  side_effects: []\n',
+                encoding="utf-8",
+            )
+            # Update via stdin (-), upgrading posture to explicit_only + updating short_description
+            req = {
+                "invocation_posture": "explicit_only",
+                "side_effects": ["external_write"],
+                "openai": {"interface": {"short_description": "Updated"}},
+            }
+            p_up = run_ops(
+                "upsert-metadata", str(target), "--request", "-", "--host", "all", "--root", str(root),
+                stdin_text=json.dumps(req),
+            )
+            self.assertEqual(p_up.returncode, 0, p_up.stderr)
+            openai_after = (target / "agents/openai.yaml").read_text(encoding="utf-8")
+            self.assertIn("Show 😀", openai_after)
+            self.assertNotIn("U0001F600", openai_after)
+            self.assertIn("disable-model-invocation: true", (target / "SKILL.md").read_text(encoding="utf-8"))
+
+            # Idempotent re-run reports changed_paths == []
+            p_idem = run_ops(
+                "upsert-metadata", str(target), "--request", json.dumps(req), "--host", "all", "--root", str(root),
+            )
+            self.assertEqual(p_idem.returncode, 0, p_idem.stderr)
+            self.assertEqual(json.loads(p_idem.stdout)["changed_paths"], [])
+
+    def test_absolute_link_rejected_in_dry_run_and_init_allows_ref_backlink(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1) Absolute link to own SKILL.md must fail in BOTH dry-run and apply
+            target = root / "abs-link"
+            target.mkdir()
+            abs_skill_path = str((target / "SKILL.md").resolve())
+            (target / "SKILL.md").write_text(
+                f"---\nname: abs-link\ndescription: Abs link test.\n---\nSee [self]({abs_skill_path}).\n",
+                encoding="utf-8",
+            )
+            dry = run_ops(
+                "upsert-metadata", str(target), "--request", json.dumps({"frontmatter": {"description": "New desc."}}),
+                "--host", "portable", "--root", str(root), "--dry-run",
+            )
+            self.assertEqual(dry.returncode, 1)
+            self.assertEqual(json.loads(dry.stderr)["error"]["code"], "validation_failed")
+
+            # 2) init with an existing reference linking back to proposed SKILL.md succeeds
+            backlink_dir = root / "backlink-skill"
+            (backlink_dir / "references").mkdir(parents=True)
+            (backlink_dir / "references/guide.md").write_text("Back to [entry](../SKILL.md).\n", encoding="utf-8")
+            p_init = run_ops(
+                "init", str(backlink_dir),
+                "--request", json.dumps({"description": "Backlink skill.", "body": "# Backlink\n\nSee [guide](references/guide.md).\n"}),
+                "--host", "portable", "--root", str(root),
+            )
+            self.assertEqual(p_init.returncode, 0, p_init.stderr)
+
+    def test_frontmatter_only_update_succeeds_without_adapter_and_corrupt_yaml_returns_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Frontmatter-only description update on portable skill succeeds even under default --host all
+            p_dir = root / "no-adapter"
+            run_ops("init", str(p_dir), "--request", json.dumps({"description": "Old."}), "--host", "portable", "--root", str(root))
+            up = run_ops(
+                "upsert-metadata", str(p_dir),
+                "--request", json.dumps({"frontmatter": {"description": "New description."}}),
+                "--host", "all", "--root", str(root),
+            )
+            self.assertEqual(up.returncode, 0, up.stderr)
+
+            # Duplicate YAML key in SKILL.md: inspect returns structured JSON (no traceback)
+            dup_dir = root / "dup-keys"
+            dup_dir.mkdir()
+            (dup_dir / "SKILL.md").write_text("---\nname: dup-keys\nname: dup-keys\ndescription: Dup.\n---\n", encoding="utf-8")
+            insp = run_ops("inspect", str(dup_dir), "--host", "portable", "--root", str(root))
+            self.assertEqual(insp.returncode, 0, insp.stderr)
+            insp_data = json.loads(insp.stdout)
+            self.assertFalse(insp_data["lint"]["ok"])
+
+            # List-valued agents/openai.yaml: upsert-metadata returns structured JSON error (no traceback)
+            list_dir = root / "list-adapter"
+            (list_dir / "agents").mkdir(parents=True)
+            (list_dir / "SKILL.md").write_text("---\nname: list-adapter\ndescription: List adapter.\n---\n", encoding="utf-8")
+            (list_dir / "agents/openai.yaml").write_text("- item1\n- item2\n", encoding="utf-8")
+            bad_up = run_ops(
+                "upsert-metadata", str(list_dir),
+                "--request", json.dumps({"frontmatter": {"description": "Updated."}}),
+                "--host", "all", "--root", str(root),
+            )
+            self.assertEqual(bad_up.returncode, 1)
+            self.assertEqual(json.loads(bad_up.stderr)["error"]["code"], "validation_failed")
 
     def test_concurrent_upserts_and_inits_never_lose_updates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

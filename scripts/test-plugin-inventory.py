@@ -134,8 +134,12 @@ class TestPluginInventory(unittest.TestCase):
             self.assertNotIn("skills/alpha/scripts/helper_mod.py", deps["unreferenced_by_static_scan"])
             self.assertIn("skills/alpha/references/orphan.md", deps["unreferenced_by_static_scan"])
 
-            # Bare `def describe_schema()` WITHOUT CLI flag must be has_describe_schema=False
+            # Bare `def describe_schema()` AND prose mentioning "in this case --describe-schema" must be False
             self.assertFalse(alpha_scripts["skills/alpha/scripts/check_alpha.py"]["has_describe_schema"])
+            write_text(
+                plugin / "skills/alpha/scripts/prose_only.py",
+                '#!/usr/bin/env python3\n"""In this case --describe-schema is unsupported."""\n',
+            )
 
             # Adding CLI-wired --describe-schema reports True
             write_text(
@@ -152,8 +156,51 @@ class TestPluginInventory(unittest.TestCase):
             self.assertEqual(proc2.returncode, 0, proc2.stderr)
             rwp2 = json.loads(proc2.stdout)["read_write_parity"]
             ops_entry = [s for s in rwp2["scripts_inventory"] if s["relpath"].endswith("alpha_ops.py")][0]
+            prose_entry = [s for s in rwp2["scripts_inventory"] if s["relpath"].endswith("prose_only.py")][0]
             self.assertTrue(ops_entry["has_describe_schema"])
+            self.assertFalse(prose_entry["has_describe_schema"])
             self.assertEqual(rwp2["validator_without_writer_candidates"], [])
+
+    def test_flat_layout_unreadable_policy_own_adapter_link_and_missing_exec_directive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Flat plugin where repo_root == plugin_root: AGENTS.md must NOT be double-counted
+            write_text(root / "AGENTS.md", "# Root rules\n")
+            write_text(root / "scripts/shared_helper.sh", "#!/usr/bin/env bash\necho hi\n")
+            write_text(
+                root / "gamma/SKILL.md",
+                (
+                    "---\nname: gamma\ndescription: Gamma skill.\n---\n"
+                    "# Gamma\n\nInspect [adapter](agents/openai.yaml) and run `scripts/missing.py`.\n"
+                ),
+            )
+            # Unreadable/multiline-quoted adapter YAML -> codex_model_invocable must be None (unknown), not True
+            write_text(
+                root / "gamma/agents/openai.yaml",
+                'interface:\n  display_name: "Gamma\n    Multiline"\npolicy:\n  allow_implicit_invocation: false\n',
+            )
+            proc = run_inv(str(root), "--repo-root", str(root), "--json")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            report = json.loads(proc.stdout)
+
+            # Flat plugin includes scripts/shared_helper.sh and does NOT double-count AGENTS.md
+            shared_rels = {f["relpath"] for f in report["plugin_shared_files"]}
+            self.assertIn("scripts/shared_helper.sh", shared_rels)
+            self.assertNotIn("AGENTS.md", shared_rels)
+
+            # Skill linking to its own agents/openai.yaml is NOT a cross-skill shared consumer
+            self.assertNotIn("gamma/agents/openai.yaml", report["dependency_graph"]["shared_consumers"])
+
+            # Explicit `run scripts/missing.py` produces a broken_links diagnostic
+            self.assertTrue(
+                any(b["target"] == "scripts/missing.py" for b in report["dependency_graph"]["broken_links"])
+            )
+
+            # Unreadable adapter policy surfaces as unknown instead of false-positive invocable/empty
+            gamma = report["skills"][0]
+            self.assertEqual(gamma["policy_status"], "unreadable")
+            self.assertIsNone(gamma["codex_model_invocable"])
+            self.assertIsNone(gamma["side_effects"])
 
     def test_ancestor_escaping_symlinks_are_never_traversed_or_read(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

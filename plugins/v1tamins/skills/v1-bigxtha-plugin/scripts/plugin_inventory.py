@@ -64,13 +64,13 @@ SKILL_VAR_RESOURCE_RE = re.compile(
 
 VALIDATOR_NAME_RE = re.compile(r"(?:^|[-_])(lint|check|validat|audit|verify)", re.I)
 MUTATOR_NAME_RE = re.compile(r"(?:^|[-_])(ops|init|scaffold|render|build|write|mutat|upsert|sync|generat|convert)", re.I)
-# Require CLI option or subcommand wiring (not just a bare function named describe_schema)
+# Require CLI option or subcommand wiring (not bare function definitions or prose)
 DESCRIBE_SCHEMA_CLI_RE = re.compile(
     r"""add_argument\(\s*["']--describe-schema["']"""
     r"""|add_parser\(\s*["']describe-schema["']"""
-    r"""|["']--describe-schema["']\s+in\s+"""
-    r"""|\bcase\b[\s\S]{0,400}--describe-schema"""
-    r"""|--describe-schema\)"""
+    r"""|["']--describe-schema["']\s+in\s+(?:sys\.argv|argv|args)"""
+    r"""|^\s*(?:-[A-Za-z]\s*\|\s*)?--describe-schema\s*\)""",
+    re.M,
 )
 VALIDATOR_CONTENT_RE = re.compile(r"\bdef (?:validate_|lint_|check_)|['\"]validation_error['\"]")
 MUTATOR_CONTENT_RE = re.compile(
@@ -279,36 +279,48 @@ def _parse_frontmatter(text: str) -> dict[str, Any]:
 
 
 def _extract_openai_policy(openai_path: Path, plugin_root: Path) -> dict[str, Any]:
-    """Extract policy fields from agents/openai.yaml safely using packaged YAML parser."""
+    """Extract policy fields from agents/openai.yaml; surface unreadable adapters as unknown."""
     result: dict[str, Any] = {
         "present": False,
+        "policy_status": "missing",
         "invocation_posture": None,
         "allow_implicit_invocation": None,
         "side_effects": [],
     }
     if not _safe_regular_file(openai_path, plugin_root):
         return result
+    result["present"] = True
     try:
         text = openai_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
+        result["policy_status"] = "unreadable"
+        result["side_effects"] = None
         return result
 
-    result["present"] = True
     if _LINT_MOD is not None:
         try:
             data, _ = _LINT_MOD.parse_yaml(text, start_line=1)
-            policy = data.get("policy") if isinstance(data, dict) else None
-            if isinstance(policy, dict):
-                if isinstance(policy.get("invocation_posture"), str):
-                    result["invocation_posture"] = policy["invocation_posture"]
-                if isinstance(policy.get("allow_implicit_invocation"), bool):
-                    result["allow_implicit_invocation"] = policy["allow_implicit_invocation"]
-                se = policy.get("side_effects")
-                if isinstance(se, list):
-                    result["side_effects"] = [str(x) for x in se if str(x).strip()]
-            return result
         except Exception:
+            result["policy_status"] = "unreadable"
+            result["side_effects"] = None
             return result
+        if not isinstance(data, dict):
+            result["policy_status"] = "unreadable"
+            result["side_effects"] = None
+            return result
+        result["policy_status"] = "ok"
+        policy = data.get("policy")
+        if isinstance(policy, dict):
+            if isinstance(policy.get("invocation_posture"), str):
+                result["invocation_posture"] = policy["invocation_posture"]
+            if isinstance(policy.get("allow_implicit_invocation"), bool):
+                result["allow_implicit_invocation"] = policy["allow_implicit_invocation"]
+            se = policy.get("side_effects")
+            if isinstance(se, list):
+                result["side_effects"] = [str(x) for x in se if str(x).strip()]
+        return result
+    result["policy_status"] = "unreadable"
+    result["side_effects"] = None
     return result
 
 
@@ -355,7 +367,10 @@ def _scan_links_in_markdown(
                     continue
                 candidates.append((md_path.parent, target, True))
 
-            if PROSE_RESOURCE_ACTION_RE.search(line) or TABLE_ROW_RE.match(line):
+            if PROSE_RESOURCE_ACTION_RE.search(line):
+                for match in PROSE_RESOURCE_RE.finditer(line):
+                    candidates.append((skill_dir, match.group(1), True))
+            elif TABLE_ROW_RE.match(line):
                 for match in PROSE_RESOURCE_RE.finditer(line):
                     candidates.append((skill_dir, match.group(1), False))
 
@@ -521,6 +536,7 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
     escaping_symlinks = _scan_escaping_symlinks(plugin_root)
 
     always_loaded_files: list[dict[str, Any]] = []
+    always_loaded_plugin_relpaths: set[str] = set()
     always_loaded_repo_bytes = 0
     if repo_root is not None:
         for rel in ROOT_INSTRUCTION_CANDIDATES:
@@ -528,6 +544,8 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
             if _safe_regular_file(cand, repo_root):
                 data = cand.read_bytes()
                 always_loaded_repo_bytes += len(data)
+                if _is_within(cand, plugin_root):
+                    always_loaded_plugin_relpaths.add(_rel_posix(cand, plugin_root))
                 always_loaded_files.append({
                     "tier": "repo_root_instruction",
                     "relpath": rel,
@@ -550,9 +568,7 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
                 "lines": len(data.decode("utf-8", errors="replace").splitlines()),
             })
 
-    # Enumerate plugin-level shared files outside skills/ (e.g. plugins/v1tamins/scripts/resolve-skill-root.sh)
-    plugin_shared_files: list[dict[str, Any]] = []
-    on_demand_plugin_shared_bytes = 0
+    # Discover skills strictly inside contained directory boundaries first
     skills_dir_cand = plugin_root / "skills"
     has_skills_subdir = (
         skills_dir_cand.exists()
@@ -560,40 +576,11 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
         and skills_dir_cand.is_dir()
         and _is_contained_entry(skills_dir_cand, plugin_root)
     )
-    if has_skills_subdir:
-        for dirpath, dirnames, filenames in os.walk(plugin_root, followlinks=False):
-            dp = Path(dirpath)
-            if dp == skills_dir_cand:
-                dirnames[:] = []
-                continue
-            dirnames[:] = sorted(
-                d for d in dirnames
-                if not d.startswith(".")
-                and d != "__pycache__"
-                and not (dp == plugin_root and d == "skills")
-                and not (dp / d).is_symlink()
-                and _is_contained_entry(dp / d, plugin_root)
-            )
-            for fname in sorted(filenames):
-                if fname.startswith(".") or fname.endswith(".pyc"):
-                    continue
-                fpath = dp / fname
-                if not _safe_regular_file(fpath, plugin_root):
-                    continue
-                rel = _rel_posix(fpath, plugin_root)
-                if rel in manifest_relpaths:
-                    continue
-                fbytes = fpath.stat().st_size
-                on_demand_plugin_shared_bytes += fbytes
-                plugin_shared_files.append({"relpath": rel, "bytes": fbytes})
-
-    # Discover skills strictly inside contained directory boundaries
     skill_dirs: list[Path] = []
     if skills_dir_cand.exists() or skills_dir_cand.is_symlink():
         if has_skills_subdir:
             skills_container = skills_dir_cand
         else:
-            # Escaping or non-directory skills/ entry — do NOT traverse outside plugin_root
             skills_container = None
     else:
         skills_container = plugin_root
@@ -609,9 +596,42 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
             if _safe_regular_file(entry / "SKILL.md", plugin_root):
                 skill_dirs.append(entry)
 
+    skill_dir_set = set(skill_dirs)
+
+    # Enumerate plugin-level shared files outside skill directories (works for both standard & flat layouts)
+    plugin_shared_files: list[dict[str, Any]] = []
+    on_demand_plugin_shared_bytes = 0
+    for dirpath, dirnames, filenames in os.walk(plugin_root, followlinks=False):
+        dp = Path(dirpath)
+        if dp in skill_dir_set or (has_skills_subdir and dp == skills_dir_cand):
+            dirnames[:] = []
+            continue
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if not d.startswith(".")
+            and d != "__pycache__"
+            and (dp / d) not in skill_dir_set
+            and not (has_skills_subdir and (dp / d) == skills_dir_cand)
+            and not (dp / d).is_symlink()
+            and _is_contained_entry(dp / d, plugin_root)
+        )
+        for fname in sorted(filenames):
+            if fname.startswith(".") or fname.endswith(".pyc"):
+                continue
+            fpath = dp / fname
+            if not _safe_regular_file(fpath, plugin_root):
+                continue
+            rel = _rel_posix(fpath, plugin_root)
+            if rel in manifest_relpaths or rel in always_loaded_plugin_relpaths:
+                continue
+            fbytes = fpath.stat().st_size
+            on_demand_plugin_shared_bytes += fbytes
+            plugin_shared_files.append({"relpath": rel, "bytes": fbytes})
+
     skills_report: list[dict[str, Any]] = []
     all_scripts: list[dict[str, Any]] = []
     referenced_by: dict[str, set[str]] = {}
+    file_owners: dict[str, str] = {}
     owned_resources: dict[str, str] = {}
     broken_links: list[dict[str, Any]] = []
 
@@ -634,15 +654,18 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
         policy = _extract_openai_policy(skill_dir / "agents" / "openai.yaml", plugin_root)
 
         claude_invocable = fm.get("disable-model-invocation") is not True
-        codex_invocable = policy["allow_implicit_invocation"] is not False
-        model_invocable = claude_invocable or codex_invocable
+        if policy["policy_status"] == "unreadable":
+            codex_invocable: bool | None = None
+        else:
+            codex_invocable = policy["allow_implicit_invocation"] is not False
+        model_invocable = claude_invocable or (codex_invocable is True)
 
         fm_name = fm.get("name") if isinstance(fm.get("name"), str) else skill_name
         fm_desc = fm.get("description") if isinstance(fm.get("description"), str) else ""
         raw_meta_bytes = len(fm_name.encode("utf-8")) + len(fm_desc.encode("utf-8"))
 
         claude_meta_bytes = raw_meta_bytes if claude_invocable else 0
-        codex_meta_bytes = raw_meta_bytes if codex_invocable else 0
+        codex_meta_bytes = raw_meta_bytes if codex_invocable is True else 0
         meta_bytes = max(claude_meta_bytes, codex_meta_bytes)
 
         always_loaded_claude_metadata_bytes += claude_meta_bytes
@@ -679,8 +702,10 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
                 rel_in_plugin = _rel_posix(fpath, plugin_root)
 
                 if rel_in_skill == "SKILL.md":
+                    file_owners[rel_in_plugin] = skill_name
                     continue
                 if rel_in_skill == "agents/openai.yaml":
+                    file_owners[rel_in_plugin] = skill_name
                     on_demand_metadata_file_bytes += fpath.stat().st_size
                     continue
 
@@ -688,6 +713,7 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
                 if len(fpath.relative_to(skill_dir).parts) == 1:
                     skill_root_files.add(fname)
 
+                file_owners[rel_in_plugin] = skill_name
                 owned_resources[rel_in_plugin] = skill_name
 
                 if top_part in ("references", "reference"):
@@ -742,6 +768,7 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
             "model_invocable": model_invocable,
             "claude_model_invocable": claude_invocable,
             "codex_model_invocable": codex_invocable,
+            "policy_status": policy["policy_status"],
             "invocation_posture": policy["invocation_posture"],
             "side_effects": policy["side_effects"],
             "always_loaded_metadata_bytes": meta_bytes,
@@ -758,7 +785,7 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
     # Shared consumers: any resource referenced by a non-owning skill or 2+ skills
     shared_consumers: dict[str, list[str]] = {}
     for target, consumers in sorted(referenced_by.items()):
-        owner = owned_resources.get(target)
+        owner = file_owners.get(target)
         external_consumers = {c for c in consumers if c != owner}
         if external_consumers or len(consumers) > 1:
             shared_consumers[target] = sorted(consumers)
