@@ -309,8 +309,12 @@ def _extract_openai_policy(openai_path: Path, plugin_root: Path) -> dict[str, An
             result["side_effects"] = None
             return result
         result["policy_status"] = "ok"
-        policy = data.get("policy")
-        if isinstance(policy, dict):
+        if "policy" in data and data["policy"] is not None:
+            policy = data["policy"]
+            if not isinstance(policy, dict):
+                result["policy_status"] = "unreadable"
+                result["side_effects"] = None
+                return result
             if isinstance(policy.get("invocation_posture"), str):
                 result["invocation_posture"] = policy["invocation_posture"]
             if isinstance(policy.get("allow_implicit_invocation"), bool):
@@ -318,6 +322,9 @@ def _extract_openai_policy(openai_path: Path, plugin_root: Path) -> dict[str, An
             se = policy.get("side_effects")
             if isinstance(se, list):
                 result["side_effects"] = [str(x) for x in se if str(x).strip()]
+            elif se is not None:
+                result["policy_status"] = "unreadable"
+                result["side_effects"] = None
         return result
     result["policy_status"] = "unreadable"
     result["side_effects"] = None
@@ -369,7 +376,10 @@ def _scan_links_in_markdown(
 
             if PROSE_RESOURCE_ACTION_RE.search(line):
                 for match in PROSE_RESOURCE_RE.finditer(line):
-                    candidates.append((skill_dir, match.group(1), True))
+                    rel_match = match.group(1)
+                    # Only references/ and scripts/ are strict input dependencies; assets/ may be generated outputs
+                    is_strict_input = not rel_match.startswith("assets/")
+                    candidates.append((skill_dir, rel_match, is_strict_input))
             elif TABLE_ROW_RE.match(line):
                 for match in PROSE_RESOURCE_RE.finditer(line):
                     candidates.append((skill_dir, match.group(1), False))
@@ -609,6 +619,7 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
         dirnames[:] = sorted(
             d for d in dirnames
             if not d.startswith(".")
+            and not d.startswith("v1-_")
             and d != "__pycache__"
             and (dp / d) not in skill_dir_set
             and not (has_skills_subdir and (dp / d) == skills_dir_cand)
@@ -658,7 +669,12 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
             codex_invocable: bool | None = None
         else:
             codex_invocable = policy["allow_implicit_invocation"] is not False
-        model_invocable = claude_invocable or (codex_invocable is True)
+        if claude_invocable or codex_invocable is True:
+            model_invocable: bool | None = True
+        elif codex_invocable is None:
+            model_invocable = None
+        else:
+            model_invocable = False
 
         fm_name = fm.get("name") if isinstance(fm.get("name"), str) else skill_name
         fm_desc = fm.get("description") if isinstance(fm.get("description"), str) else ""

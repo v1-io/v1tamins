@@ -268,46 +268,41 @@ def _default_new_file_mode() -> int:
     return 0o666 & ~umask
 
 
-def _shared_lock_dir(skill_dir: Path) -> Path:
-    """Choose a lock directory shared across callers regardless of per-process TMPDIR."""
-    if os.name == "posix":
-        posix_tmp = Path(os.path.realpath("/tmp"))
-        if posix_tmp.is_dir() and os.access(posix_tmp, os.W_OK):
-            return posix_tmp
-    local_app = os.environ.get("LOCALAPPDATA")
-    if local_app:
-        cand = Path(local_app)
-        if cand.is_dir() and os.access(cand, os.W_OK):
-            return cand
-    if skill_dir.parent.is_dir() and os.access(skill_dir.parent, os.W_OK):
-        return skill_dir.parent
-    return Path(tempfile.gettempdir())
+def _deepest_existing_dir(path: Path) -> Path:
+    cur = path
+    while not cur.is_dir() and cur != cur.parent:
+        cur = cur.parent
+    return cur
 
 
 @contextmanager
 def _skill_lock(skill_dir: Path) -> Iterator[None]:
-    """Serialize cooperating writers per canonical skill directory regardless of TMPDIR."""
-    lock_key = hashlib.sha256(str(skill_dir).encode("utf-8")).hexdigest()[:24]
-    lock_path = _shared_lock_dir(skill_dir) / f"v1-skill-ops-{lock_key}.lock"
-    try:
-        fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
-    except OSError as exc:
-        raise OpsError(
-            "io_error",
-            str(lock_path),
-            f"Could not open lock file '{lock_path}': {exc}",
-            "Ensure lock directory is writable.",
-        ) from exc
+    """Serialize cooperating writers on the target directory inode itself (POSIX) or shared lock file (Windows).
+
+    Locking the directory file descriptor directly with O_RDONLY + flock avoids lock-file
+    permission conflicts across OS accounts, works identically across differing TMPDIR values
+    and case-insensitive macOS spellings (same directory inode), and creates zero stray files.
+    """
     if os.name == "posix":
         import fcntl  # Lazy import so Windows read-only commands never fail on startup
 
+        lock_dir = _deepest_existing_dir(skill_dir)
+        try:
+            fd = os.open(str(lock_dir), os.O_RDONLY)
+        except OSError as exc:
+            raise OpsError(
+                "io_error",
+                str(lock_dir),
+                f"Could not open directory '{lock_dir}' for locking: {exc}",
+                "Ensure the target skill directory (or its parent) is readable.",
+            ) from exc
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
             yield
         except OSError as exc:
             raise OpsError(
                 "io_error",
-                str(lock_path),
+                str(lock_dir),
                 f"Could not acquire lock for '{skill_dir}': {exc}",
                 "Retry once concurrent file operations finish.",
             ) from exc
@@ -320,6 +315,19 @@ def _skill_lock(skill_dir: Path) -> Iterator[None]:
     else:
         import msvcrt
 
+        norm_key = os.path.normcase(str(skill_dir)).lower()
+        lock_key = hashlib.sha256(norm_key.encode("utf-8")).hexdigest()[:24]
+        base_dir = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir())
+        lock_path = base_dir / f"v1-skill-ops-{lock_key}.lock"
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+        except OSError as exc:
+            raise OpsError(
+                "io_error",
+                str(lock_path),
+                f"Could not open lock file '{lock_path}': {exc}",
+                "Ensure lock directory is writable.",
+            ) from exc
         try:
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
@@ -650,10 +658,41 @@ def _validate_openai_patch_types(openai_patch: Any, openai_path: Path) -> None:
         )
 
 
+def _has_yaml_control_or_break(value: str) -> bool:
+    for ch in value:
+        code = ord(ch)
+        if code < 0x20 or 0x7F <= code <= 0x9F or code in (0x2028, 0x2029):
+            return True
+    return False
+
+
+def _yaml_double_quote(value: str) -> str:
+    """Escape a string as a double-quoted YAML 1.2 scalar safe for both Python and Ruby Psych."""
+    out: list[str] = ['"']
+    for ch in value:
+        code = ord(ch)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif code < 0x20 or 0x7F <= code <= 0x9F or code in (0x2028, 0x2029):
+            out.append(f"\\u{code:04x}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
 def _needs_yaml_quotes(value: str) -> bool:
     if not value:
         return True
-    if "\n" in value or "\r" in value or "\t" in value:
+    if _has_yaml_control_or_break(value):
         return True
     if value != value.strip():
         return True
@@ -683,14 +722,14 @@ def _format_yaml_scalar(value: Any, *, force_quote_str: bool = False) -> str:
             "Use strings, booleans, numbers, lists, or mappings.",
         )
     if force_quote_str or _needs_yaml_quotes(value):
-        return json.dumps(value, ensure_ascii=False)
+        return _yaml_double_quote(value)
     return value
 
 
 def _format_yaml_key(key: Any, *, force_quote: bool = False) -> str:
     s = str(key)
     if force_quote or _needs_yaml_quotes(s):
-        return json.dumps(s, ensure_ascii=False)
+        return _yaml_double_quote(s)
     return s
 
 
@@ -757,9 +796,7 @@ def _render_yaml_node(
     if allow_plain_prose and isinstance(value, str):
         needs_quote = (
             not value
-            or "\n" in value
-            or "\r" in value
-            or "\t" in value
+            or _has_yaml_control_or_break(value)
             or value != value.strip()
             or ": " in value
             or value.endswith(":")
@@ -769,7 +806,7 @@ def _render_yaml_node(
             or bool(_YAML_NUMBER_RE.match(value))
             or bool(_YAML_DATE_RE.match(value))
         )
-        rendered = json.dumps(value, ensure_ascii=False) if needs_quote else value
+        rendered = _yaml_double_quote(value) if needs_quote else value
         return [f"{pad}{rendered_key}: {rendered}"]
 
     return [f"{pad}{rendered_key}: {_format_yaml_scalar(value, force_quote_str=force_quote_str)}"]
@@ -849,7 +886,7 @@ def render_openai_yaml(openai_data: dict[str, Any], *, newline: str = "\n") -> s
     return newline.join(lines) + newline
 
 
-def _split_frontmatter_bytes(raw: bytes) -> tuple[str | None, bytes, int, str]:
+def _split_frontmatter_bytes(raw: bytes, *, path_label: str = "SKILL.md") -> tuple[str | None, bytes, int, str]:
     """Return (frontmatter_text, exact_body_bytes, start_line, detected_newline)."""
     detected_nl = "\r\n" if b"\r\n" in raw else "\n"
     raw_lines = raw.splitlines(keepends=True)
@@ -859,7 +896,15 @@ def _split_frontmatter_bytes(raw: bytes) -> tuple[str | None, bytes, int, str]:
         if re.fullmatch(rb"---[ \t]*\r?\n?", raw_lines[idx]):
             fm_bytes = b"".join(raw_lines[1:idx])
             body_bytes = b"".join(raw_lines[idx + 1 :])
-            fm_text = fm_bytes.decode("utf-8").replace("\r\n", "\n")
+            try:
+                fm_text = fm_bytes.decode("utf-8").replace("\r\n", "\n")
+            except UnicodeDecodeError as exc:
+                raise OpsError(
+                    "validation_failed",
+                    path_label,
+                    f"SKILL.md frontmatter is not valid UTF-8: {exc}",
+                    "Ensure SKILL.md is valid UTF-8 before running skill_ops.",
+                ) from exc
             return fm_text, body_bytes, 2, detected_nl
     return None, raw, 1, detected_nl
 
@@ -909,6 +954,14 @@ def _apply_posture_parity(
             str(skill_dir / lint_mod.OPENAI_METADATA_RELPATH),
             "agents/openai.yaml does not exist yet, so OpenAI posture/side_effects cannot be persisted without interface metadata.",
             "Include openai.interface.{display_name, short_description, default_prompt} in the request to create agents/openai.yaml, or omit OpenAI policy fields.",
+        )
+
+    if oa is not None and "policy" in oa and oa["policy"] is not None and not isinstance(oa["policy"], dict):
+        raise OpsError(
+            "validation_failed",
+            str(skill_dir / lint_mod.OPENAI_METADATA_RELPATH),
+            f"Existing agents/openai.yaml 'policy' must be a YAML mapping, got {type(oa['policy']).__name__}.",
+            "Repair 'policy:' in agents/openai.yaml to be a mapping before updating posture or side effects.",
         )
 
     if requested_side_effects is not None and oa is not None:
@@ -1346,14 +1399,14 @@ def cmd_inspect(skill_dir_arg: str, host: str, root_arg: str | None) -> dict[str
     _check_regular_contained(openai_path, allowed_root, allow_missing=True)
 
     skill_bytes = skill_md_path.read_bytes()
-    fm_text, _body_bytes, fm_start, _nl = _split_frontmatter_bytes(skill_bytes)
     fm_data: dict[str, Any] | None = None
-    if fm_text is not None:
-        try:
+    try:
+        fm_text, _body_bytes, fm_start, _nl = _split_frontmatter_bytes(skill_bytes, path_label=str(skill_md_path))
+        if fm_text is not None:
             parsed_fm = lint_mod.parse_yaml(fm_text, start_line=fm_start)[0]
             fm_data = parsed_fm if isinstance(parsed_fm, dict) else None
-        except (lint_mod.YamlParseError, UnicodeDecodeError):
-            fm_data = None
+    except (OpsError, lint_mod.YamlParseError, UnicodeDecodeError):
+        fm_data = None
 
     openai_data: dict[str, Any] | None = None
     openai_digest: str | None = None
@@ -1551,7 +1604,20 @@ def cmd_init(
                         on_published=created_files.append,
                     )
 
-                final_report = lint_mod.lint_skill(skill_dir, host=host)
+                # Read-back verification using the exact same allowed_root as pre-commit/dry-run
+                readback_skill = skill_md_path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                readback_openai = (
+                    openai_path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                    if openai_path.exists()
+                    else None
+                )
+                final_report = _validate_candidate_full(
+                    skill_dir=skill_dir,
+                    allowed_root=allowed_root,
+                    host=host,
+                    candidate_skill_text=readback_skill,
+                    candidate_openai_text=readback_openai,
+                )
                 if not final_report["ok"]:
                     raise OpsError(
                         "validation_failed",
@@ -1849,7 +1915,20 @@ def cmd_upsert_metadata(
                     _atomic_write_bytes(openai_path, candidate_openai_bytes, mode=orig_openai_mode)
                     wrote_openai = True
 
-                final_report = lint_mod.lint_skill(skill_dir, host=host)
+                # Read-back verification using the exact same allowed_root as pre-commit/dry-run
+                readback_skill = skill_md_path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                readback_openai = (
+                    openai_path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                    if openai_path.exists()
+                    else None
+                )
+                final_report = _validate_candidate_full(
+                    skill_dir=skill_dir,
+                    allowed_root=allowed_root,
+                    host=host,
+                    candidate_skill_text=readback_skill,
+                    candidate_openai_text=readback_openai,
+                )
                 if not final_report["ok"]:
                     raise OpsError(
                         "validation_failed",

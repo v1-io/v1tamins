@@ -165,41 +165,48 @@ class TestPluginInventory(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             # Flat plugin where repo_root == plugin_root: AGENTS.md must NOT be double-counted
+            # and private v1-_draft/ must be excluded from plugin_shared_files
             write_text(root / "AGENTS.md", "# Root rules\n")
             write_text(root / "scripts/shared_helper.sh", "#!/usr/bin/env bash\necho hi\n")
+            write_text(root / "v1-_draft/SKILL.md", "---\nname: v1-_draft\ndescription: Private.\n---\n")
             write_text(
                 root / "gamma/SKILL.md",
                 (
-                    "---\nname: gamma\ndescription: Gamma skill.\n---\n"
-                    "# Gamma\n\nInspect [adapter](agents/openai.yaml) and run `scripts/missing.py`.\n"
+                    "---\nname: gamma\ndescription: Gamma skill.\ndisable-model-invocation: true\n---\n"
+                    "# Gamma\n\nInspect [adapter](agents/openai.yaml), run `scripts/missing.py`, "
+                    "and run `scripts/render.py` to create `assets/output.png`.\n"
                 ),
             )
-            # Unreadable/multiline-quoted adapter YAML -> codex_model_invocable must be None (unknown), not True
+            write_text(root / "gamma/scripts/render.py", "#!/usr/bin/env python3\nprint('ok')\n")
+            # List-valued policy -> policy_status unreadable, codex_model_invocable None, model_invocable None (not False!)
             write_text(
                 root / "gamma/agents/openai.yaml",
-                'interface:\n  display_name: "Gamma\n    Multiline"\npolicy:\n  allow_implicit_invocation: false\n',
+                'interface:\n  display_name: "Gamma"\npolicy:\n  - false\n',
             )
             proc = run_inv(str(root), "--repo-root", str(root), "--json")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             report = json.loads(proc.stdout)
 
-            # Flat plugin includes scripts/shared_helper.sh and does NOT double-count AGENTS.md
+            # Flat plugin includes scripts/shared_helper.sh, excludes AGENTS.md and v1-_draft/
             shared_rels = {f["relpath"] for f in report["plugin_shared_files"]}
             self.assertIn("scripts/shared_helper.sh", shared_rels)
             self.assertNotIn("AGENTS.md", shared_rels)
+            self.assertFalse(any("v1-_draft" in rel for rel in shared_rels))
 
             # Skill linking to its own agents/openai.yaml is NOT a cross-skill shared consumer
             self.assertNotIn("gamma/agents/openai.yaml", report["dependency_graph"]["shared_consumers"])
 
-            # Explicit `run scripts/missing.py` produces a broken_links diagnostic
-            self.assertTrue(
-                any(b["target"] == "scripts/missing.py" for b in report["dependency_graph"]["broken_links"])
-            )
+            # Explicit `run scripts/missing.py` produces broken_links, while generated output `assets/output.png` does NOT
+            broken_targets = [b["target"] for b in report["dependency_graph"]["broken_links"]]
+            self.assertIn("scripts/missing.py", broken_targets)
+            self.assertNotIn("assets/output.png", broken_targets)
 
-            # Unreadable adapter policy surfaces as unknown instead of false-positive invocable/empty
+            # List-valued adapter policy with Claude disabled surfaces as unknown (None), never False
             gamma = report["skills"][0]
             self.assertEqual(gamma["policy_status"], "unreadable")
+            self.assertFalse(gamma["claude_model_invocable"])
             self.assertIsNone(gamma["codex_model_invocable"])
+            self.assertIsNone(gamma["model_invocable"])
             self.assertIsNone(gamma["side_effects"])
 
     def test_ancestor_escaping_symlinks_are_never_traversed_or_read(self) -> None:

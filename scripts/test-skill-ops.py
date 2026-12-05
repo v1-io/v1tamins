@@ -378,6 +378,128 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             self.assertEqual(bad_up.returncode, 1)
             self.assertEqual(json.loads(bad_up.stderr)["error"]["code"], "validation_failed")
 
+            # Invalid UTF-8 in SKILL.md frontmatter: inspect returns structured JSON (no traceback)
+            bad_utf8_dir = root / "bad-utf8"
+            bad_utf8_dir.mkdir()
+            (bad_utf8_dir / "SKILL.md").write_bytes(b"---\nname: bad-utf8\ndescription: \xff\xfe\n---\n")
+            insp_utf8 = run_ops("inspect", str(bad_utf8_dir), "--host", "portable", "--root", str(root))
+            self.assertEqual(insp_utf8.returncode, 0, insp_utf8.stderr)
+            self.assertFalse(json.loads(insp_utf8.stdout)["lint"]["ok"])
+
+            # Existing list-valued policy ([false]) + side_effects update -> structured JSON error (no TypeError)
+            list_pol_dir = root / "list-policy"
+            (list_pol_dir / "agents").mkdir(parents=True)
+            (list_pol_dir / "SKILL.md").write_text("---\nname: list-policy\ndescription: List policy.\n---\n", encoding="utf-8")
+            (list_pol_dir / "agents/openai.yaml").write_text(
+                'interface:\n  display_name: "LP"\n  short_description: "LP"\n  default_prompt: "LP"\npolicy: [false]\n',
+                encoding="utf-8",
+            )
+            bad_pol = run_ops(
+                "upsert-metadata", str(list_pol_dir),
+                "--request", json.dumps({"side_effects": ["external_write"]}),
+                "--host", "all", "--root", str(root),
+            )
+            self.assertEqual(bad_pol.returncode, 1)
+            self.assertEqual(json.loads(bad_pol.stderr)["error"]["code"], "validation_failed")
+
+    def test_yaml_control_and_line_separator_escapes_and_explicit_root_parity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1) \x7F (DEL), \N, \L, \P in existing prompt must round-trip cleanly through both Python & Ruby
+            target = root / "escape-skill"
+            (target / "agents").mkdir(parents=True)
+            (target / "SKILL.md").write_text("---\nname: escape-skill\ndescription: Escape test.\n---\n", encoding="utf-8")
+            (target / "agents/openai.yaml").write_text(
+                'interface:\n'
+                '  display_name: "Escape Skill"\n'
+                '  short_description: "Before"\n'
+                '  default_prompt: "A\\x7FB\\NC\\LD\\PE"\n\n'
+                'policy:\n'
+                '  allow_implicit_invocation: true\n'
+                '  invocation_posture: implicit\n'
+                '  side_effects: []\n',
+                encoding="utf-8",
+            )
+            up = run_ops(
+                "upsert-metadata", str(target),
+                "--request", json.dumps({"openai": {"interface": {"short_description": "After"}}}),
+                "--host", "all", "--root", str(root),
+            )
+            self.assertEqual(up.returncode, 0, up.stderr)
+            raw_after = (target / "agents/openai.yaml").read_text(encoding="utf-8")
+            self.assertNotIn("\x7f", raw_after)
+            self.assertNotIn("\u2028", raw_after)
+            self.assertNotIn("\u2029", raw_after)
+            if shutil.which("ruby"):
+                rb = subprocess.run(
+                    [
+                        "ruby", "-ryaml", "-e",
+                        "d = YAML.safe_load(File.read(ARGV[0]), aliases: false); "
+                        "raise 'bad' unless d['interface']['default_prompt'] == \"A\\x7FB\\u0085C\\u2028D\\u2029E\"",
+                        str(target / "agents/openai.yaml"),
+                    ],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(rb.returncode, 0, rb.stderr)
+
+            # 2) Explicit --root shared file link succeeds identically in both --dry-run and apply
+            shared_doc = root / "shared.md"
+            shared_doc.write_text("# Shared\n", encoding="utf-8")
+            custom_skill = root / "nested/custom-skill"
+            (custom_skill / "references").mkdir(parents=True)
+            (custom_skill / "references/guide.md").write_text(
+                "Back to [entry](../SKILL.md) and [shared](../../../shared.md).\n",
+                encoding="utf-8",
+            )
+            req = json.dumps({"description": "Custom root skill.", "body": "Read [guide](references/guide.md).\n"})
+            dry = run_ops("init", str(custom_skill), "--request", req, "--host", "portable", "--root", str(root), "--dry-run")
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            real = run_ops("init", str(custom_skill), "--request", req, "--host", "portable", "--root", str(root))
+            self.assertEqual(real.returncode, 0, real.stderr)
+
+    def test_case_insensitive_path_spellings_share_same_directory_lock(self) -> None:
+        if sys.platform != "darwin":
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pkg_upper = root / "Package"
+            pkg_upper.mkdir()
+            target_upper = pkg_upper / "case-skill"
+            target_lower = root / "package/case-skill"
+            init_payload = {
+                "description": "Case lock test.",
+                "openai": {
+                    "interface": {
+                        "display_name": "Case Skill",
+                        "short_description": "Init",
+                        "default_prompt": "Use $case-skill.",
+                    }
+                },
+            }
+            self.assertEqual(
+                run_ops("init", str(target_upper), "--request", json.dumps(init_payload), "--host", "all", "--root", str(root)).returncode,
+                0,
+            )
+            # Only run contention check when filesystem is case-insensitive
+            if not target_lower.exists():
+                return
+            digests = json.loads(run_ops("inspect", str(target_upper), "--host", "all", "--root", str(root)).stdout)["digests"]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f1 = pool.submit(
+                    run_ops, "upsert-metadata", str(target_upper),
+                    "--request", json.dumps({"expected_digests": digests, "openai": {"interface": {"short_description": "Upper"}}}),
+                    "--host", "all", "--root", str(root),
+                )
+                f2 = pool.submit(
+                    run_ops, "upsert-metadata", str(target_lower),
+                    "--request", json.dumps({"expected_digests": digests, "openai": {"interface": {"short_description": "Lower"}}}),
+                    "--host", "all", "--root", str(root),
+                )
+                results = [f1.result(), f2.result()]
+            self.assertEqual(sorted(r.returncode for r in results), [0, 1])
+            failed = [r for r in results if r.returncode == 1][0]
+            self.assertEqual(json.loads(failed.stderr)["error"]["code"], "conflict_digest_mismatch")
+
     def test_concurrent_upserts_and_inits_never_lose_updates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
