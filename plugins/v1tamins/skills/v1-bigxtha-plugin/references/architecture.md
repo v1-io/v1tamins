@@ -18,6 +18,40 @@ another does a required step). An architecture request concerns relationships
 between components; an isolated authoring edit stays with the authoring owner
 unless its actual effects cross that boundary.
 
+## Code over prose
+
+Unstructured agent-facing text is a liability unless it earns its context
+window. Extra prose competes for attention, drifts from code, and can degrade
+model performance. Prefer making invariants obvious and enforced in executable
+code, types, schemas, linters, self-describing CLIs (`--help`,
+`--describe-schema`, offline validators), and tests so no prose is needed.
+
+When auditing or pruning a plugin's instruction surface, list each root
+instruction, rule, skill, and shared reference with its byte size, and classify
+material claims into three buckets:
+
+| Bucket | Signal | Action |
+|---|---|---|
+| Restates code, types, or schemas | Repeats flags, fields, enums, layouts, or behavior already visible in code or CLI output | Delete the prose; point to the canonical code or CLI (`--help`, `--describe-schema`) |
+| Mechanically enforceable | Format rules, required keys, enum constraints, path boundaries, version/catalog parity, or cross-file invariants | Move into a linter, typed schema, validator, or test first, then delete the prose |
+| Irreducible judgment call | Ambiguous routing, tradeoff criteria, domain heuristics, stop/approval boundaries, or human taste checks cannot verify | Candidate to keep—only if concise and tied to an observable decision or failure mode |
+
+Apply three operational rules when replacing prose with code:
+
+- **Enforce first, prune second.** Land and verify the check, typed interface,
+  or test before deleting the prose it replaces. When a failure mode recurs, add
+  a test, lint, or sharper validator error (naming exact missing keys, allowed
+  values, and received input) instead of layering on new prose.
+- **Separate always-loaded from on-demand context.** Root instructions,
+  mandatory opening bundles, and catalog metadata charge every run—shrink them
+  first. Push conditional or environment-specific rules (for example,
+  unattended/CI/cloud-runner branches) behind explicit load conditions or
+  automatic runtime gating rather than shipping them on every run.
+- **Do not treat untested as dead.** An on-demand skill or verification workflow
+  not opened by a small task sample is untested, not proven unused. Never delete
+  an on-demand capability solely because a benchmark did not invoke it; require
+  consumer or trigger evidence.
+
 ## Content and loading
 
 | Content | Preferred owner | Check |
@@ -25,6 +59,7 @@ unless its actual effects cross that boundary.
 | Operation, essential gates, completion | Entry point | Obligations are visible before optional loads |
 | Substantial conditional method | Direct reference | Required load precedes its governed action |
 | Shared meaning or procedure | Existing canonical owner | Consumers need the same meaning and should change together |
+| Schema, format, or invariant rule | Executable code, types, linter, CLI schema, or test | Rule is enforced automatically and errors name the exact fix |
 | Repeatable computation | Existing tool/helper | Determinism solves a demonstrated problem |
 | Material copied into output | Asset/template | Consumer knows its format and purpose |
 | Release/contributor process | Repository guidance | Installed workflows do not depend on absent maintainer files |
@@ -66,8 +101,8 @@ part as unassessed rather than inventing a host requirement.
 
 Review executable callers as well as helpers: inputs, result interpretation,
 dependencies, filesystem scope, errors, cleanup, and the scope a successful
-receipt actually certifies. Keep architectural judgment in instructions;
-extend a checker only for an objective invariant with concrete evidence.
+receipt actually certifies. Move every objective invariant into code, types,
+linters, or tests, and reserve prose for irreducible judgment calls.
 
 ## Worked decisions
 
@@ -81,6 +116,12 @@ extend a checker only for an objective invariant with concrete evidence.
 - **Package gap:** a skill loads a root-level maintainer README that is omitted
   from the plugin. Put required runtime guidance inside the existing package
   owner and update the link; keep maintainer-only process at repository root.
+- **Prose-to-code replacement:** a skill or shared reference carries lengthy
+  JSON field tables, enum lists, and CLI flag essays already enforced by a
+  script. Expose `--describe-schema` (or typed validation) directly from the
+  script's live constants, make validator errors name exact missing keys and
+  allowed values, delete the duplicated prose, and verify in a fresh-agent run
+  that the agent discovers and passes the check.
 - **Evidence gap:** an unavailable reference may conceal a mandatory gate.
   Report that branch as unsupported and continue independent mapping. Do not
   manufacture the reference or infer a defect from its filename.

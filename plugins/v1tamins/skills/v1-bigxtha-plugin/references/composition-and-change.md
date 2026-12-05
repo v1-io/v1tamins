@@ -47,6 +47,7 @@ text search alone proves a complete dependency map.
 | Trigger/posture | Metadata, menu, neighbors, host adapters | Natural task and near miss in fresh context |
 | Rename/removal | Links, invocations, catalog, manifests, examples | Consumer search, static gate, discovery |
 | Extraction/relocation | Original gate, new load condition, installed path | Preserved contract and observed loading |
+| Prose-to-code replacement | Replaced rules, validator errors, callers, tests | Passing check on bad inputs and a fresh-agent run proving recovery without deleted prose |
 | Package boundary | Distribution rules, shared paths, source resolution | Inclusion and loaded-source identity |
 
 Before an authorized restructure, capture inputs, required outputs, source

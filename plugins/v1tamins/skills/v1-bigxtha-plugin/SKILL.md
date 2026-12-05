@@ -1,11 +1,14 @@
 ---
 name: v1-bigxtha-plugin
-description: Use when designing or reviewing a skill plugin's architecture, shared resources, skill handoffs, or cross-skill change impact.
+description: Use when designing, auditing, or pruning a skill plugin's architecture, shared resources, skill handoffs, or cross-skill change impact.
 ---
 # Bigxtha Plugin
 
-Design, audit, and maintain plugins containing Agent Skills. Account for the
+Design, audit, and prune plugins containing Agent Skills. Account for the
 relationships between workflows, instructions, resources, and distribution.
+Treat unstructured agent-facing prose as a liability that must earn its context
+window: prefer making rules obvious and enforced in executable code, types,
+schemas, linters, self-describing CLIs, and tests so prose is unnecessary.
 Use `v1-skilling-it` for individual skill authoring; an isolated typo or
 description edit does not need a plugin audit. Application or browser plugins
 without Agent Skills are outside this workflow.
@@ -52,7 +55,10 @@ Build a compact working table or diagram, not a persistent registry. Map user
 goals to owning skills and trace relevant relationships: reads a reference,
 executes a helper, invokes a workflow, produces or consumes an artifact, and
 depends on a package or runtime feature. Include metadata, manifests, scripts,
-assets, and maintenance machinery where they govern those relationships.
+assets, and maintenance machinery where they govern those relationships. When
+auditing or pruning instruction text, record byte sizes by load tier
+(always-loaded vs. on-demand) and classify claims per
+[code over prose](references/architecture.md#code-over-prose).
 
 Read [composition and change](references/composition-and-change.md) before
 judging handoffs, cycles, shared outputs, or changes with multiple consumers.
@@ -68,11 +74,14 @@ owner, and available verification before restructuring it.
 
 ## Choose and apply the correction
 
-Keep a sound design. Otherwise choose the smallest coherent correction: repair
-a path or load condition, clarify a handoff, consolidate one duplicated owner,
-or change a capability boundary when distinct goals or change patterns justify
-it. Do not add shared directories, helper skills, configuration, fallback
-searches, or infrastructure merely for visual consistency.
+Keep a sound design. Otherwise choose the smallest coherent correction: replace
+enforceable prose with code, types, linters, self-describing CLIs, or tests and
+delete dead text (**enforce first, prune second**); repair a path or load
+condition; clarify a handoff; consolidate one duplicated owner; or change a
+capability boundary when distinct goals or change patterns justify it. Turn
+recurring failure modes into checks or tests rather than new prose. Do not add
+shared directories, helper skills, configuration, fallback searches, or
+infrastructure merely for visual consistency.
 
 For local maintenance, re-read source and compare with the captured state
 before writing. Reconcile concurrent changes and preserve unrelated edits.
@@ -106,12 +115,14 @@ Do not add a reciprocal automatic route from the authoring owner back here.
 ## Verify and report
 
 Read [evaluation and review](../v1-skilling-it/references/evaluation-and-review.md)
-before choosing or interpreting behavioral evidence. Use the target's existing
-checks. Verify source existence, package inclusion, and runtime reachability
-separately. A static pass cannot prove semantic quality or installed loading.
-Select representative affected workflows, a plausible routing near miss, and
-an authority or failure boundary when the change touches one. Keep unobserved
-host behavior unknown; do not execute every skill as a ritual.
+before choosing or interpreting behavioral evidence. Load
+[blinded ablation](references/ablation-eval.md) when empirically proving whether
+remaining instructions or skills earn their context window. Use the target's
+existing checks. Verify source existence, package inclusion, and runtime
+reachability separately. A static pass cannot prove semantic quality or
+installed loading. Select representative affected workflows, a plausible routing
+near miss, and an authority or failure boundary when the change touches one.
+Keep unobserved host behavior unknown; do not execute every skill as a ritual.
 
 Lead with the verdict, operation, source/scope, and material coverage limits.
 Use normal Markdown scaled to the task:
@@ -119,13 +130,15 @@ Use normal Markdown scaled to the task:
 - **Design:** goals/owners, file responsibilities and package boundary, shared
   consumers/load conditions, consequential handoffs, meaningful alternatives,
   implementation order, checks, and unresolved decisions.
-- **Audit:** compact map, sound areas, prioritized findings. Each material
-  finding names location/revision, observation, evidence class (source fact,
-  observed behavior, inferred risk, or design advice), affected outcome,
-  smallest correction/consumers, and its verification.
+- **Audit:** compact map (with byte sizes by load tier when auditing prose),
+  sound areas, prioritized findings. Each material finding names
+  location/revision, observation, evidence class (source fact, observed
+  behavior, inferred risk, or design advice), affected outcome, smallest
+  correction/consumers, and its verification.
 - **Change review or maintenance:** changed responsibilities, preserved or
-  deliberately changed contracts, affected consumers, proposed/applied changes,
-  observed checks, and outstanding work.
+  deliberately changed contracts, affected consumers, proposed/applied changes
+  (including replaced prose, added checks/tests, and context deltas), observed
+  checks, and outstanding work.
 
 Give every material finding a disposition: corrected and verified, retained
 with evidence, or blocked/incomplete with consequence and next action. A
