@@ -2,11 +2,11 @@
 """Stdlib-only Agent Skill inspector, scaffolder, and paired-metadata mutator.
 
 Provides deterministic write-path parity alongside sibling `lint_skill.py`:
-  - `inspect`: read current frontmatter, agents/openai.yaml, SHA-256 digests, and lint status
+  - `inspect`: read current frontmatter, agents/openai.yaml, raw-byte SHA-256 digests, and lint status
   - `init`: deterministically scaffold a new skill (SKILL.md + optional agents/openai.yaml)
   - `upsert-metadata`: update SKILL.md frontmatter and/or agents/openai.yaml while preserving
-    the SKILL.md body verbatim, keeping cross-host posture fields in lockstep, and enforcing
-    optimistic concurrency via `expected_digests`
+    the SKILL.md body bytes verbatim, keeping cross-host posture fields in lockstep, and enforcing
+    optimistic concurrency via `expected_digests` under a per-skill advisory lock
   - `--describe-schema`: print the live write-mode JSON schema derived from `lint_skill.py`
 
 Exit codes:
@@ -18,6 +18,8 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -27,16 +29,34 @@ import re
 import stat
 import sys
 import tempfile
-from typing import Any
+from typing import Any, Iterator
 
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 EXIT_OK = 0
 EXIT_VALIDATION_OR_CONFLICT = 1
 EXIT_USAGE_OR_ROOT_ERROR = 2
 
 OPERATIONS = ("inspect", "init", "upsert-metadata")
 REQUEST_INPUT_MODES = ("file_path", "stdin_dash", "inline_json")
+
+INIT_ALLOWED_KEYS = frozenset({
+    "name",
+    "description",
+    "body",
+    "frontmatter",
+    "openai",
+    "invocation_posture",
+    "side_effects",
+})
+UPSERT_ALLOWED_KEYS = frozenset({
+    "frontmatter",
+    "unset_frontmatter",
+    "openai",
+    "invocation_posture",
+    "side_effects",
+    "expected_digests",
+})
 
 POSTURE_PARITY_RULES = {
     "explicit_only": {
@@ -63,29 +83,42 @@ ERROR_CODES = {
     "path_not_found": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Required skill directory or root path does not exist."},
     "path_not_directory": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Target path is not a directory."},
     "non_regular_file": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Target file is not a regular file."},
-    "io_error": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "File read or atomic write failed."},
+    "io_error": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "File read, lock, or atomic write failed."},
     "target_already_exists": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "init refuses to overwrite an existing skill file."},
     "conflict_digest_mismatch": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "On-disk SHA-256 digest does not match expected_digests (optimistic concurrency conflict)."},
-    "invalid_payload": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "Request payload violates schema or field type requirements."},
+    "invalid_payload": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "Request payload violates schema, unknown-key, or field type requirements."},
     "posture_parity_conflict": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "Requested invocation_posture conflicts with disable-model-invocation, allow_implicit_invocation, or side_effects."},
     "validation_failed": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "Staged or written skill failed lint_skill.py validation."},
 }
 
+# YAML 1.1 + 1.2 reserved scalars (covers Ruby Psych + Python parsers)
 _YAML_SPECIAL_SCALARS = frozenset({
-    "", "true", "false", "null", "~", "yes", "no", "on", "off",
+    "", "true", "false", "null", "~", "yes", "no", "on", "off", "y", "n",
+    ".nan", ".inf", "+.inf", "-.inf",
 })
-_YAML_NUMBER_RE = re.compile(r"^[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$")
-_YAML_SAFE_BARE_RE = re.compile(r"^[A-Za-z0-9._/@+-]+$")
+_YAML_NUMBER_RE = re.compile(
+    r"^(?:[+-]?(?:0[0-7_]*|0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+|[1-9][0-9_]*)"
+    r"(?:\.[0-9_]+)?(?:[eE][+-]?[0-9_]+)?|[+-]?\.[0-9_]+|[0-9]+(?::[0-5]?[0-9])+)$"
+)
+_YAML_DATE_RE = re.compile(r"^\d{4}-\d{1,2}-\d{1,2}(?:[Tt ]\d{1,2}:\d{2}:\d{2}.*)?$")
+_YAML_SAFE_BARE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._/+-]*$")
+_YAML_LEADING_INDICATOR = frozenset("#-?:,*&!|>'\"%@`[]{}")
 
 
 def _load_lint_module():
+    """Load sibling lint_skill.py without writing __pycache__ bytecode on cold runs."""
     lint_path = Path(__file__).resolve().with_name("lint_skill.py")
-    spec = importlib.util.spec_from_file_location("v1_skilling_it_lint_skill", lint_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Could not load sibling lint_skill.py at {lint_path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    prev_dont_write = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location("v1_skilling_it_lint_skill", lint_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Could not load sibling lint_skill.py at {lint_path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = prev_dont_write
 
 
 lint_mod = _load_lint_module()
@@ -128,6 +161,19 @@ class OpsError(Exception):
         return {"ok": False, "error": err}
 
 
+class _JsonArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser that raises OpsError instead of emitting prose to stderr."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        raise OpsError(
+            "invalid_argument",
+            "<cli>",
+            message,
+            "Run 'skill_ops.py --help' or 'skill_ops.py --describe-schema'.",
+            exit_code=EXIT_USAGE_OR_ROOT_ERROR,
+        )
+
+
 def describe_schema() -> dict[str, Any]:
     """Return the live machine-readable write-path contract derived from lint_skill.py."""
     return {
@@ -146,36 +192,37 @@ def describe_schema() -> dict[str, Any]:
             "optimistic_concurrency": {
                 "field": "expected_digests",
                 "applies_to": ["upsert-metadata"],
+                "hash_algorithm": "sha256_raw_bytes",
+                "serialized_lock": "per_skill_flock",
                 "description": (
                     "Optional mapping of relative file paths ('SKILL.md', 'agents/openai.yaml') to "
-                    "expected SHA-256 hex digests (or null to require absence). Fails closed with "
-                    "'conflict_digest_mismatch' if on-disk state drifted."
+                    "expected raw-byte SHA-256 hex digests (or null to require absence). Rechecked "
+                    "under a per-skill advisory lock; fails closed with 'conflict_digest_mismatch' "
+                    "if on-disk bytes drifted."
                 ),
             },
             "dry_run": {
                 "flag": "--dry-run",
-                "description": "Stages, validates, and returns receipt without modifying disk.",
+                "description": (
+                    "Runs the same full destination-aware validation as apply and returns the "
+                    "receipt without modifying disk."
+                ),
             },
             "idempotent_upsert": {
                 "applies_to": ["upsert-metadata"],
-                "description": "No-op updates return ok=true with changed_paths=[] and current digests.",
+                "description": "No-op updates return ok=true with changed_paths=[] and current raw-byte digests.",
             },
             "atomic_writes": True,
-            "pre_commit_lint": True,
-            "preserve_skill_body_on_upsert": True,
+            "no_overwrite_init": True,
+            "pre_commit_full_lint": True,
+            "preserve_skill_body_bytes_on_upsert": True,
+            "preserve_file_mode": True,
             "posture_parity": POSTURE_PARITY_RULES,
         },
         "payload_schemas": {
             "init": {
                 "required": ["description"],
-                "optional": [
-                    "name",
-                    "body",
-                    "frontmatter",
-                    "openai",
-                    "invocation_posture",
-                    "side_effects",
-                ],
+                "allowed_keys": sorted(INIT_ALLOWED_KEYS),
                 "notes": (
                     "'name' defaults to the target directory basename and must match it. "
                     "When --host is 'openai' or 'all' (or 'openai' is supplied), agents/openai.yaml "
@@ -183,18 +230,12 @@ def describe_schema() -> dict[str, Any]:
                 ),
             },
             "upsert-metadata": {
-                "optional": [
-                    "frontmatter",
-                    "unset_frontmatter",
-                    "openai",
-                    "invocation_posture",
-                    "side_effects",
-                    "expected_digests",
-                ],
+                "allowed_keys": sorted(UPSERT_ALLOWED_KEYS),
                 "notes": (
                     "Merges provided frontmatter and openai keys into existing files, preserves "
-                    "the SKILL.md body verbatim, and synchronizes invocation_posture parity "
-                    "between SKILL.md and agents/openai.yaml."
+                    "the SKILL.md body bytes verbatim (including CRLF), and synchronizes "
+                    "invocation_posture parity between SKILL.md and agents/openai.yaml. Unknown "
+                    "top-level keys fail closed."
                 ),
             },
         },
@@ -222,22 +263,55 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _sha256_text(text: str) -> str:
-    return _sha256_bytes(text.encode("utf-8"))
+def _default_new_file_mode() -> int:
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
 
 
-def _sha256_file(path: Path) -> str | None:
-    if not path.exists() and not path.is_symlink():
-        return None
-    st = os.lstat(path)
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+@contextmanager
+def _skill_lock(skill_dir: Path) -> Iterator[None]:
+    """Serialize cooperating writers per canonical skill directory without polluting it."""
+    lock_key = hashlib.sha256(str(skill_dir).encode("utf-8")).hexdigest()[:24]
+    lock_path = Path(tempfile.gettempdir()) / f"v1-skill-ops-{lock_key}.lock"
+    try:
+        fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError as exc:
         raise OpsError(
-            "non_regular_file",
-            str(path),
-            f"Expected a regular file at '{path}'.",
-            "Replace non-regular file or symlink before running skill_ops.",
-        )
-    return _sha256_bytes(path.read_bytes())
+            "io_error",
+            str(lock_path),
+            f"Could not open lock file '{lock_path}': {exc}",
+            "Ensure temporary directory is writable.",
+        ) from exc
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    except OSError as exc:
+        raise OpsError(
+            "io_error",
+            str(lock_path),
+            f"Could not acquire lock for '{skill_dir}': {exc}",
+            "Retry once concurrent file operations finish.",
+        ) from exc
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        os.close(fd)
+
+
+def _detect_lexical_package_root(abs_skill: Path) -> Path:
+    """Detect package root from the lexical (unresolved) path before following target symlinks."""
+    if abs_skill.parent.name == "skills":
+        candidate_plugin = abs_skill.parent.parent
+        if (
+            (candidate_plugin / ".claude-plugin").is_dir()
+            or (candidate_plugin / ".codex-plugin").is_dir()
+            or (candidate_plugin / "plugin.json").is_file()
+        ):
+            return Path(os.path.realpath(candidate_plugin))
+    return Path(os.path.realpath(abs_skill.parent)) / abs_skill.name
 
 
 def _resolve_root_and_skill_dir(
@@ -246,7 +320,7 @@ def _resolve_root_and_skill_dir(
     *,
     must_exist: bool,
 ) -> tuple[Path, Path]:
-    """Validate path containment without following escaping symlinks."""
+    """Establish the authorized root BEFORE resolving target symlinks and verify containment."""
     raw_skill = Path(skill_dir_arg)
     if ".." in raw_skill.parts:
         raise OpsError(
@@ -255,6 +329,8 @@ def _resolve_root_and_skill_dir(
             f"Path '{skill_dir_arg}' contains '..' traversal segments.",
             "Pass a normalized skill directory path without '..' segments.",
         )
+
+    abs_skill = raw_skill if raw_skill.is_absolute() else (Path.cwd() / raw_skill)
 
     if root_arg is not None:
         raw_root = Path(root_arg)
@@ -274,39 +350,37 @@ def _resolve_root_and_skill_dir(
             )
         allowed_root = Path(os.path.realpath(raw_root))
     else:
-        allowed_root = None
+        # Establish package boundary from the lexical path before resolving symlinks on target
+        allowed_root = _detect_lexical_package_root(abs_skill)
 
-    # Inspect symlinks on the target path itself when present
-    if raw_skill.is_symlink():
-        resolved_target = Path(os.path.realpath(raw_skill))
-        check_root = allowed_root or lint_mod._detect_allowed_root(resolved_target)
-        if not lint_mod._is_within(resolved_target, check_root):
+    # Reject symlinked skill_dir or any symlinked parent inside allowed_root that escapes it
+    if abs_skill.is_symlink():
+        resolved_target = Path(os.path.realpath(abs_skill))
+        if not lint_mod._is_within(resolved_target, allowed_root):
             raise OpsError(
                 "path_escapes_root",
                 skill_dir_arg,
-                f"Skill path '{skill_dir_arg}' is a symlink resolving outside '{check_root}'.",
-                "Use a canonical directory path inside the allowed root.",
+                f"Skill path '{skill_dir_arg}' is a symlink resolving outside '{allowed_root}'.",
+                "Use a canonical directory inside the authorized package or pass an explicit --root.",
             )
 
     if must_exist:
-        if not raw_skill.exists():
+        if not abs_skill.exists():
             raise OpsError(
                 "path_not_found",
                 skill_dir_arg,
                 f"Skill directory '{skill_dir_arg}' does not exist.",
                 "Pass an existing skill directory or use 'init' to scaffold a new one.",
             )
-        if not raw_skill.is_dir():
+        if not abs_skill.is_dir():
             raise OpsError(
                 "path_not_directory",
                 skill_dir_arg,
                 f"Target '{skill_dir_arg}' is not a directory.",
                 "Pass the skill directory containing SKILL.md.",
             )
-        skill_dir_real = Path(os.path.realpath(raw_skill))
+        skill_dir_real = Path(os.path.realpath(abs_skill))
     else:
-        # Parent may or may not exist yet; resolve deepest existing ancestor to catch escaping symlinks
-        abs_skill = raw_skill if raw_skill.is_absolute() else (Path.cwd() / raw_skill)
         existing_ancestor = abs_skill
         tail_parts: list[str] = []
         while not existing_ancestor.exists() and not existing_ancestor.is_symlink():
@@ -326,35 +400,40 @@ def _resolve_root_and_skill_dir(
                 "Choose a directory path for the new skill.",
             )
 
-    effective_root = allowed_root or lint_mod._detect_allowed_root(skill_dir_real)
-    if not lint_mod._is_within(skill_dir_real, effective_root):
+    if not lint_mod._is_within(skill_dir_real, allowed_root):
         raise OpsError(
             "path_escapes_root",
             skill_dir_arg,
-            f"Resolved skill directory '{skill_dir_real}' escapes allowed root '{effective_root}'.",
+            f"Resolved skill directory '{skill_dir_real}' escapes allowed root '{allowed_root}'.",
             "Pass a skill directory inside --root or adjust --root to the authorized Canonical Source.",
         )
 
-    return skill_dir_real, effective_root
+    return skill_dir_real, allowed_root
 
 
 def _check_regular_contained(path: Path, allowed_root: Path, *, allow_missing: bool) -> None:
-    """Verify a target file path is inside allowed_root and not a symlink or device."""
-    parent = path.parent
-    if parent.exists() or parent.is_symlink():
-        if parent.is_symlink():
+    """Verify every existing ancestor inside allowed_root and the file itself are safe & contained."""
+    # Check existing ancestors up to allowed_root for symlinks
+    cur = path.parent
+    while cur != cur.parent and lint_mod._is_within(cur, allowed_root):
+        if cur.is_symlink():
             raise OpsError(
                 "path_escapes_root",
-                str(parent),
-                f"Parent directory '{parent}' is a symlink.",
+                str(cur),
+                f"Parent directory '{cur}' is a symlink.",
                 "Replace symlinked subdirectories with real directories inside the skill root.",
             )
-        parent_real = Path(os.path.realpath(parent))
+        if cur == allowed_root:
+            break
+        cur = cur.parent
+
+    if path.parent.exists():
+        parent_real = Path(os.path.realpath(path.parent))
         if not lint_mod._is_within(parent_real, allowed_root):
             raise OpsError(
                 "path_escapes_root",
-                str(parent),
-                f"Parent directory '{parent}' resolves outside '{allowed_root}'.",
+                str(path.parent),
+                f"Parent directory '{path.parent}' resolves outside '{allowed_root}'.",
                 "Keep all skill files inside the allowed root.",
             )
 
@@ -448,6 +527,108 @@ def _load_request_payload(request_arg: str) -> dict[str, Any]:
     return data
 
 
+def _validate_allowed_keys(
+    payload: dict[str, Any],
+    allowed_keys: frozenset[str],
+    operation: str,
+    skill_dir: Path,
+) -> None:
+    unknown = sorted(k for k in payload if k not in allowed_keys)
+    if unknown:
+        raise OpsError(
+            "invalid_payload",
+            str(skill_dir),
+            f"Unknown payload key(s) for '{operation}': {', '.join(unknown)}.",
+            f"Use only allowed keys: {', '.join(sorted(allowed_keys))}.",
+            details={"unknown_keys": unknown, "allowed_keys": sorted(allowed_keys)},
+        )
+
+
+def _validate_openai_patch_types(openai_patch: Any, openai_path: Path) -> None:
+    """Reject malformed openai patch structures before merging so existing policy cannot be erased."""
+    if not isinstance(openai_patch, dict):
+        raise OpsError(
+            "invalid_payload",
+            str(openai_path),
+            f"'openai' must be a JSON object, got {type(openai_patch).__name__}.",
+            "Provide {'interface': {...}, 'policy': {...}} matching --describe-schema.",
+        )
+    if "interface" in openai_patch:
+        iface = openai_patch["interface"]
+        if not isinstance(iface, dict):
+            raise OpsError(
+                "invalid_payload",
+                str(openai_path),
+                f"'openai.interface' must be a JSON object, got {type(iface).__name__}.",
+                "Pass a mapping of interface strings (display_name, short_description, default_prompt).",
+            )
+        for k, v in iface.items():
+            if not isinstance(k, str) or not isinstance(v, str):
+                raise OpsError(
+                    "invalid_payload",
+                    str(openai_path),
+                    f"'openai.interface.{k}' must be a string, got {type(v).__name__}.",
+                    "Set each openai.interface field to a string.",
+                )
+    if "policy" in openai_patch:
+        pol = openai_patch["policy"]
+        if not isinstance(pol, dict):
+            raise OpsError(
+                "invalid_payload",
+                str(openai_path),
+                f"'openai.policy' must be a JSON object, got {type(pol).__name__}.",
+                "Pass a mapping with keys allow_implicit_invocation, invocation_posture, side_effects.",
+            )
+        if "allow_implicit_invocation" in pol and not isinstance(pol["allow_implicit_invocation"], bool):
+            raise OpsError(
+                "invalid_payload",
+                str(openai_path),
+                f"'openai.policy.allow_implicit_invocation' must be a boolean, got {type(pol['allow_implicit_invocation']).__name__}.",
+                "Pass true or false.",
+            )
+        if "invocation_posture" in pol and not isinstance(pol["invocation_posture"], str):
+            raise OpsError(
+                "invalid_payload",
+                str(openai_path),
+                f"'openai.policy.invocation_posture' must be a string, got {type(pol['invocation_posture']).__name__}.",
+                f"Choose one of: {', '.join(POSTURE_PARITY_RULES.keys())}.",
+            )
+        if "side_effects" in pol:
+            se = pol["side_effects"]
+            if not isinstance(se, list) or not all(isinstance(x, str) and x.strip() for x in se):
+                raise OpsError(
+                    "invalid_payload",
+                    str(openai_path),
+                    "'openai.policy.side_effects' must be a list of non-empty strings.",
+                    "Pass an array of side-effect strings (or [] for none).",
+                )
+    if "dependencies" in openai_patch and not isinstance(openai_patch["dependencies"], dict):
+        raise OpsError(
+            "invalid_payload",
+            str(openai_path),
+            f"'openai.dependencies' must be a JSON object, got {type(openai_patch['dependencies']).__name__}.",
+            "Pass a mapping such as {'tools': [...]} or omit 'dependencies'.",
+        )
+
+
+def _needs_yaml_quotes(value: str) -> bool:
+    if not value:
+        return True
+    if "\n" in value or "\r" in value or "\t" in value:
+        return True
+    if value != value.strip():
+        return True
+    if value[0] in _YAML_LEADING_INDICATOR:
+        return True
+    if value.lower() in _YAML_SPECIAL_SCALARS:
+        return True
+    if _YAML_NUMBER_RE.match(value) or _YAML_DATE_RE.match(value):
+        return True
+    if not _YAML_SAFE_BARE_RE.match(value):
+        return True
+    return False
+
+
 def _format_yaml_scalar(value: Any, *, force_quote_str: bool = False) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -460,58 +641,103 @@ def _format_yaml_scalar(value: Any, *, force_quote_str: bool = False) -> str:
             "invalid_payload",
             "<yaml>",
             f"Unsupported YAML scalar type: {type(value).__name__}.",
-            "Use strings, booleans, numbers, lists, or string-to-string mappings.",
+            "Use strings, booleans, numbers, lists, or mappings.",
         )
-    if "\n" in value or "\r" in value:
-        return json.dumps(value, ensure_ascii=False)
-    if force_quote_str:
-        return json.dumps(value, ensure_ascii=False)
-    lower = value.lower()
-    if (
-        lower in _YAML_SPECIAL_SCALARS
-        or _YAML_NUMBER_RE.match(value)
-        or value != value.strip()
-        or not _YAML_SAFE_BARE_RE.match(value)
-    ):
+    if force_quote_str or _needs_yaml_quotes(value):
         return json.dumps(value, ensure_ascii=False)
     return value
 
 
-def _format_frontmatter_value(key: str, value: Any) -> list[str]:
+def _format_yaml_key(key: Any, *, force_quote: bool = False) -> str:
+    s = str(key)
+    if force_quote or _needs_yaml_quotes(s):
+        return json.dumps(s, ensure_ascii=False)
+    return s
+
+
+def _render_yaml_node(
+    key: str,
+    value: Any,
+    *,
+    indent: int = 0,
+    force_quote_str: bool = False,
+    force_quote_keys: bool = False,
+    allow_plain_prose: bool = False,
+) -> list[str]:
+    """Recursively serialize any YAML scalar, list, or mapping safely for both Python & Ruby."""
+    pad = " " * indent
+    rendered_key = _format_yaml_key(key, force_quote=force_quote_keys)
+
     if isinstance(value, dict):
         if not value:
-            return [f"{key}: {{}}"]
-        lines = [f"{key}:"]
+            return [f"{pad}{rendered_key}: {{}}"]
+        lines = [f"{pad}{rendered_key}:"]
         for sub_k, sub_v in value.items():
-            lines.append(f"  {_format_yaml_scalar(str(sub_k))}: {_format_yaml_scalar(sub_v, force_quote_str=True)}")
+            lines.extend(
+                _render_yaml_node(
+                    str(sub_k),
+                    sub_v,
+                    indent=indent + 2,
+                    force_quote_str=force_quote_str,
+                    force_quote_keys=force_quote_keys,
+                )
+            )
         return lines
+
     if isinstance(value, list):
         if not value:
-            return [f"{key}: []"]
-        lines = [f"{key}:"]
+            return [f"{pad}{rendered_key}: []"]
+        lines = [f"{pad}{rendered_key}:"]
         for item in value:
-            lines.append(f"  - {_format_yaml_scalar(item)}")
+            if isinstance(item, dict):
+                if not item:
+                    lines.append(f"{pad}  - {{}}")
+                else:
+                    first = True
+                    for sub_k, sub_v in item.items():
+                        sub_lines = _render_yaml_node(
+                            str(sub_k),
+                            sub_v,
+                            indent=indent + 4,
+                            force_quote_str=force_quote_str,
+                            force_quote_keys=force_quote_keys,
+                        )
+                        if first:
+                            # Replace leading indent+4 with indent+2 + "- "
+                            lines.append(f"{pad}  - " + sub_lines[0][indent + 4 :])
+                            lines.extend(sub_lines[1:])
+                            first = False
+                        else:
+                            lines.extend(sub_lines)
+            elif isinstance(item, list):
+                lines.append(f"{pad}  - {json.dumps(item, ensure_ascii=False)}")
+            else:
+                lines.append(f"{pad}  - {_format_yaml_scalar(item, force_quote_str=force_quote_str)}")
         return lines
-    if key == "description" and isinstance(value, str):
-        # Keep simple plain description readable unless it needs quoting for YAML safety
+
+    if allow_plain_prose and isinstance(value, str):
         needs_quote = (
-            "\n" in value
+            not value
+            or "\n" in value
             or "\r" in value
+            or "\t" in value
             or value != value.strip()
             or ": " in value
             or value.endswith(":")
             or " #" in value
-            or value.startswith(("#", "-", "?", "*", "&", "!", "|", ">", "'", '"', "%", "@", "`", "[", "{"))
+            or value[0] in _YAML_LEADING_INDICATOR
             or value.lower() in _YAML_SPECIAL_SCALARS
             or bool(_YAML_NUMBER_RE.match(value))
+            or bool(_YAML_DATE_RE.match(value))
         )
         rendered = json.dumps(value, ensure_ascii=False) if needs_quote else value
-        return [f"{key}: {rendered}"]
-    return [f"{key}: {_format_yaml_scalar(value)}"]
+        return [f"{pad}{rendered_key}: {rendered}"]
+
+    return [f"{pad}{rendered_key}: {_format_yaml_scalar(value, force_quote_str=force_quote_str)}"]
 
 
-def render_frontmatter(fm_data: dict[str, Any]) -> str:
-    """Serialize SKILL.md YAML frontmatter deterministically."""
+def render_frontmatter(fm_data: dict[str, Any], *, newline: str = "\n") -> str:
+    """Serialize SKILL.md YAML frontmatter deterministically, safe for Python and Ruby Psych."""
     preferred_order = (
         list(lint_mod.PORTABLE_REQUIRED_FIELDS)
         + list(lint_mod.PORTABLE_OPTIONAL_FIELDS)
@@ -522,16 +748,30 @@ def render_frontmatter(fm_data: dict[str, Any]) -> str:
 
     lines = ["---"]
     for key in ordered_keys + remaining_keys:
-        lines.extend(_format_frontmatter_value(key, fm_data[key]))
+        val = fm_data[key]
+        if key == "metadata" and isinstance(val, dict):
+            lines.extend(_render_yaml_node(key, val, indent=0, force_quote_str=True, force_quote_keys=True))
+        elif key == "description":
+            lines.extend(_render_yaml_node(key, val, indent=0, allow_plain_prose=True))
+        else:
+            lines.extend(_render_yaml_node(key, val, indent=0))
     lines.append("---")
-    return "\n".join(lines) + "\n"
+    return newline.join(lines) + newline
 
 
-def render_openai_yaml(openai_data: dict[str, Any]) -> str:
-    """Serialize agents/openai.yaml deterministically."""
+def render_openai_yaml(openai_data: dict[str, Any], *, newline: str = "\n") -> str:
+    """Serialize agents/openai.yaml deterministically without dropping any key or nested list."""
     lines: list[str] = []
-    interface = openai_data.get("interface")
-    if isinstance(interface, dict):
+
+    if "interface" in openai_data:
+        interface = openai_data["interface"]
+        if not isinstance(interface, dict):
+            raise OpsError(
+                "invalid_payload",
+                lint_mod.OPENAI_METADATA_RELPATH,
+                f"Cannot serialize non-mapping 'interface' ({type(interface).__name__}).",
+                "Set 'openai.interface' to a JSON object.",
+            )
         lines.append("interface:")
         iface_order = (
             list(lint_mod.OPENAI_REQUIRED_INTERFACE_FIELDS)
@@ -541,11 +781,17 @@ def render_openai_yaml(openai_data: dict[str, Any]) -> str:
             k for k in interface if k not in iface_order
         )
         for key in keys:
-            val = interface[key]
-            lines.append(f"  {key}: {_format_yaml_scalar(val, force_quote_str=True)}")
+            lines.extend(_render_yaml_node(key, interface[key], indent=2, force_quote_str=True))
 
-    policy = openai_data.get("policy")
-    if isinstance(policy, dict):
+    if "policy" in openai_data:
+        policy = openai_data["policy"]
+        if not isinstance(policy, dict):
+            raise OpsError(
+                "invalid_payload",
+                lint_mod.OPENAI_METADATA_RELPATH,
+                f"Cannot serialize non-mapping 'policy' ({type(policy).__name__}).",
+                "Set 'openai.policy' to a JSON object.",
+            )
         if lines:
             lines.append("")
         lines.append("policy:")
@@ -554,39 +800,40 @@ def render_openai_yaml(openai_data: dict[str, Any]) -> str:
             k for k in policy if k not in policy_order
         )
         for key in keys:
-            val = policy[key]
-            if isinstance(val, list):
-                if not val:
-                    lines.append(f"  {key}: []")
-                else:
-                    lines.append(f"  {key}:")
-                    for item in val:
-                        lines.append(f"    - {_format_yaml_scalar(item)}")
-            else:
-                lines.append(f"  {key}: {_format_yaml_scalar(val)}")
+            lines.extend(_render_yaml_node(key, policy[key], indent=2))
 
     for extra_key in sorted(k for k in openai_data if k not in ("interface", "policy")):
         if lines:
             lines.append("")
-        val = openai_data[extra_key]
-        if isinstance(val, dict):
-            lines.append(f"{extra_key}:")
-            for sub_k, sub_v in val.items():
-                lines.append(f"  {sub_k}: {_format_yaml_scalar(sub_v)}")
-        else:
-            lines.append(f"{extra_key}: {_format_yaml_scalar(val)}")
+        lines.extend(_render_yaml_node(extra_key, openai_data[extra_key], indent=0))
 
-    return "\n".join(lines) + "\n"
+    return newline.join(lines) + newline
+
+
+def _split_frontmatter_bytes(raw: bytes) -> tuple[str | None, bytes, int, str]:
+    """Return (frontmatter_text, exact_body_bytes, start_line, detected_newline)."""
+    detected_nl = "\r\n" if b"\r\n" in raw else "\n"
+    raw_lines = raw.splitlines(keepends=True)
+    if not raw_lines or not re.fullmatch(rb"---[ \t]*\r?\n?", raw_lines[0]):
+        return None, raw, 1, detected_nl
+    for idx in range(1, len(raw_lines)):
+        if re.fullmatch(rb"---[ \t]*\r?\n?", raw_lines[idx]):
+            fm_bytes = b"".join(raw_lines[1:idx])
+            body_bytes = b"".join(raw_lines[idx + 1 :])
+            fm_text = fm_bytes.decode("utf-8").replace("\r\n", "\n")
+            return fm_text, body_bytes, 2, detected_nl
+    return None, raw, 1, detected_nl
 
 
 def _apply_posture_parity(
     fm_data: dict[str, Any],
     openai_data: dict[str, Any] | None,
     *,
-    requested_posture: str | None,
-    requested_side_effects: list[str] | None,
+    requested_posture: Any,
+    requested_side_effects: Any,
     explicit_dmi_in_request: bool,
     explicit_allow_in_request: bool,
+    host: str,
     skill_dir: Path,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Synchronize cross-host invocation posture across SKILL.md and agents/openai.yaml."""
@@ -594,6 +841,14 @@ def _apply_posture_parity(
     oa = None if openai_data is None else {
         k: (dict(v) if isinstance(v, dict) else v) for k, v in openai_data.items()
     }
+
+    if requested_posture is not None and not isinstance(requested_posture, str):
+        raise OpsError(
+            "invalid_payload",
+            str(skill_dir),
+            f"'invocation_posture' must be a string, got {type(requested_posture).__name__}.",
+            f"Choose one of: {', '.join(POSTURE_PARITY_RULES.keys())}.",
+        )
 
     if requested_side_effects is not None:
         if not isinstance(requested_side_effects, list) or not all(
@@ -605,15 +860,40 @@ def _apply_posture_parity(
                 "side_effects must be a list of non-empty strings.",
                 "Pass a JSON array of non-empty side-effect strings (or [] for none).",
             )
-        if oa is not None:
-            policy = dict(oa.get("policy") or {})
-            policy["side_effects"] = list(requested_side_effects)
-            oa["policy"] = policy
+
+    # Require agents/openai.yaml (or enough interface data to create it) if OpenAI policy fields
+    # are requested or --host includes openai and no adapter exists.
+    needs_openai_adapter = (
+        host in ("openai", "all")
+        or requested_side_effects is not None
+        or requested_posture is not None
+    )
+    if oa is None and needs_openai_adapter and (
+        requested_side_effects is not None or requested_posture is not None or host in ("openai", "all")
+    ):
+        raise OpsError(
+            "invalid_payload",
+            str(skill_dir / lint_mod.OPENAI_METADATA_RELPATH),
+            "agents/openai.yaml does not exist yet, so OpenAI posture/side_effects cannot be persisted without interface metadata.",
+            "Include openai.interface.{display_name, short_description, default_prompt} in the request to create agents/openai.yaml, or pass --host portable/anthropic.",
+        )
+
+    if requested_side_effects is not None and oa is not None:
+        policy = dict(oa.get("policy") or {})
+        policy["side_effects"] = list(requested_side_effects)
+        oa["policy"] = policy
 
     posture: str | None = requested_posture
     if posture is None and oa is not None:
         pol = oa.get("policy")
-        if isinstance(pol, dict) and isinstance(pol.get("invocation_posture"), str):
+        if isinstance(pol, dict) and "invocation_posture" in pol:
+            if not isinstance(pol["invocation_posture"], str):
+                raise OpsError(
+                    "invalid_payload",
+                    str(skill_dir / lint_mod.OPENAI_METADATA_RELPATH),
+                    f"policy.invocation_posture must be a string, got {type(pol['invocation_posture']).__name__}.",
+                    f"Choose one of: {', '.join(POSTURE_PARITY_RULES.keys())}.",
+                )
             posture = pol["invocation_posture"]
 
     if posture is not None:
@@ -685,17 +965,124 @@ def _apply_posture_parity(
     return fm, oa
 
 
-def _validate_rendered_metadata(
+def _validate_links_in_text(
+    md_text: str,
+    md_virtual_path: Path,
+    skill_dir: Path,
+    allowed_root: Path,
+    findings: list[dict[str, Any]],
+    *,
+    overlaid_paths: set[Path],
+) -> set[Path]:
+    """Destination-aware link validator matching lint_skill._validate_links_in_file without touching disk."""
+    rel_src = lint_mod._rel_display(md_virtual_path, skill_dir)
+    resolved_targets: set[Path] = set()
+    for line_no, raw_target in lint_mod._iter_markdown_links(md_text):
+        target = raw_target.strip()
+        if not target or target.startswith("#"):
+            continue
+        if target.lower().startswith("file:"):
+            findings.append(
+                lint_mod._make_finding(
+                    code="file_uri_forbidden",
+                    severity="error",
+                    host="portable",
+                    path=rel_src,
+                    line=line_no,
+                    message=f"Local link '{raw_target}' uses a forbidden file:// URI.",
+                    action="Replace with a package-relative Markdown path.",
+                )
+            )
+            continue
+        if lint_mod.SCHEME_RE.match(target):
+            continue
+        path_part = target.split("#", 1)[0]
+        if not path_part:
+            continue
+
+        candidate = Path(os.path.normpath(str(md_virtual_path.parent / path_part)))
+        if not lint_mod._is_within(candidate, allowed_root):
+            findings.append(
+                lint_mod._make_finding(
+                    code="link_escapes_root",
+                    severity="error",
+                    host="portable",
+                    path=rel_src,
+                    line=line_no,
+                    message=f"Link '{raw_target}' resolves outside allowed root '{allowed_root}'.",
+                    action="Keep all local references within the skill or plugin package root.",
+                )
+            )
+            continue
+
+        if candidate in overlaid_paths:
+            resolved_targets.add(candidate)
+            continue
+
+        if not candidate.exists() and not candidate.is_symlink():
+            findings.append(
+                lint_mod._make_finding(
+                    code="broken_local_link",
+                    severity="error",
+                    host="portable",
+                    path=rel_src,
+                    line=line_no,
+                    message=f"Local link target '{raw_target}' does not exist.",
+                    action="Fix the link target or create the missing bundled resource.",
+                )
+            )
+            continue
+
+        real_target = Path(os.path.realpath(candidate))
+        if not lint_mod._is_within(real_target, allowed_root):
+            findings.append(
+                lint_mod._make_finding(
+                    code="link_escapes_root",
+                    severity="error",
+                    host="portable",
+                    path=rel_src,
+                    line=line_no,
+                    message=f"Link target '{raw_target}' resolves via symlink outside '{allowed_root}'.",
+                    action="Replace escaping symlink with a bundled file inside the package.",
+                )
+            )
+            continue
+        if not real_target.exists():
+            findings.append(
+                lint_mod._make_finding(
+                    code="broken_local_link",
+                    severity="error",
+                    host="portable",
+                    path=rel_src,
+                    line=line_no,
+                    message=f"Symlink link target '{raw_target}' is broken.",
+                    action="Fix or remove the broken symlink.",
+                )
+            )
+            continue
+        resolved_targets.add(real_target)
+    return resolved_targets
+
+
+def _validate_candidate_full(
     *,
     skill_dir: Path,
-    dir_name: str,
+    allowed_root: Path,
     host: str,
-    skill_md_text: str,
-    openai_text: str | None,
-) -> list[dict[str, Any]]:
-    """Validate serialized SKILL.md frontmatter and agents/openai.yaml via lint_skill's live rules."""
+    candidate_skill_text: str,
+    candidate_openai_text: str | None,
+) -> dict[str, Any]:
+    """Run full lint_skill-equivalent validation in memory overlaid on destination package layout.
+
+    Guarantees dry-run and pre-commit apply enforce the exact same checks (metadata, host
+    parity, symlinks, link resolution against destination package, multi-hop references, and
+    body line advisory).
+    """
     findings: list[dict[str, Any]] = []
-    fm_text, _body_text, fm_start = lint_mod._extract_frontmatter(skill_md_text)
+    if skill_dir.is_dir():
+        lint_mod._scan_symlinks(skill_dir, allowed_root, findings)
+
+    fm_text, body_text, fm_start = lint_mod._extract_frontmatter(candidate_skill_text)
     if fm_text is None:
         raise OpsError(
             "validation_failed",
@@ -713,14 +1100,75 @@ def _validate_rendered_metadata(
             "Check string values in request payload.",
         ) from exc
 
-    lint_mod._validate_portable_frontmatter(fm_data, fm_lines, dir_name, host, findings)
+    lint_mod._validate_portable_frontmatter(fm_data, fm_lines, skill_dir.name, host, findings)
+
+    body_lines = len(body_text.splitlines())
+    if body_lines > lint_mod.BODY_ADVISORY_MAX_LINES:
+        findings.append(
+            lint_mod._make_finding(
+                code="body_line_count_advisory",
+                severity="warning",
+                host="portable",
+                path="SKILL.md",
+                message=(
+                    f"SKILL.md body has {body_lines} lines (advisory target is <= "
+                    f"{lint_mod.BODY_ADVISORY_MAX_LINES} lines)."
+                ),
+                allowed=f"<= {lint_mod.BODY_ADVISORY_MAX_LINES} lines (advisory)",
+                action="Move detailed conditional procedures to directly linked files under references/.",
+            )
+        )
+
+    overlaid = {skill_dir / "SKILL.md"}
+    if candidate_openai_text is not None:
+        overlaid.add(skill_dir / lint_mod.OPENAI_METADATA_RELPATH)
+
+    skill_md_targets = _validate_links_in_text(
+        candidate_skill_text,
+        skill_dir / "SKILL.md",
+        skill_dir,
+        allowed_root,
+        findings,
+        overlaid_paths=overlaid,
+    )
+
+    refs_dir = skill_dir / "references"
+    if refs_dir.is_dir() and not refs_dir.is_symlink():
+        direct_ref_targets = {
+            t for t in skill_md_targets if lint_mod._is_within(t, refs_dir)
+        }
+        for ref_md in sorted(refs_dir.rglob("*.md")):
+            if ref_md.is_symlink():
+                continue
+            ref_real = Path(os.path.realpath(ref_md))
+            if not lint_mod._is_within(ref_real, allowed_root):
+                continue
+            ref_targets = lint_mod._validate_links_in_file(ref_real, skill_dir, allowed_root, findings)
+            for target in sorted(ref_targets):
+                if target != ref_real and lint_mod._is_within(target, refs_dir) and target not in direct_ref_targets:
+                    findings.append(
+                        lint_mod._make_finding(
+                            code="multi_hop_reference_chain",
+                            severity="warning",
+                            host="portable",
+                            path=lint_mod._rel_display(ref_real, skill_dir),
+                            message=(
+                                f"Reference '{lint_mod._rel_display(ref_real, skill_dir)}' links to "
+                                f"'{lint_mod._rel_display(target, skill_dir)}', which is not linked directly from SKILL.md."
+                            ),
+                            action=(
+                                f"Link '{lint_mod._rel_display(target, skill_dir)}' directly from SKILL.md "
+                                "with its load condition."
+                            ),
+                        )
+                    )
 
     openai_data: dict[str, Any] | None = None
     openai_lines: dict[str, int] = {}
-    openai_exists = openai_text is not None
-    if openai_text is not None:
+    openai_exists = candidate_openai_text is not None
+    if candidate_openai_text is not None:
         try:
-            openai_data, openai_lines = lint_mod.parse_yaml(openai_text, start_line=1)
+            openai_data, openai_lines = lint_mod.parse_yaml(candidate_openai_text, start_line=1)
         except lint_mod.YamlParseError as exc:
             raise OpsError(
                 "validation_failed",
@@ -743,28 +1191,49 @@ def _validate_rendered_metadata(
             findings,
             already_checked_cross_posture=check_anthropic,
         )
-    return findings
+
+    return lint_mod._finalize_report(skill_dir, allowed_root, host, findings)
 
 
-def _atomic_write_text(path: Path, text: str) -> None:
-    """Write UTF-8 text atomically via a temporary sibling file."""
+def _atomic_write_bytes(path: Path, data: bytes, *, mode: int | None = None, exclusive: bool = False) -> None:
+    """Write bytes atomically via temp sibling, preserving permissions (or default umask mode)."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if mode is None:
+        if path.exists() and not path.is_symlink():
+            mode = stat.S_IMODE(os.stat(path).st_mode)
+        else:
+            mode = _default_new_file_mode()
+
     tmp_name: str | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
+            mode="wb",
             dir=str(path.parent),
             prefix=f".{path.name}.skill-ops-",
             delete=False,
         ) as handle:
             tmp_name = handle.name
-            handle.write(text)
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_name, path)
-        tmp_name = None
+        os.chmod(tmp_name, mode)
+        if exclusive:
+            try:
+                os.link(tmp_name, path)
+            except FileExistsError as exc:
+                raise OpsError(
+                    "target_already_exists",
+                    str(path),
+                    f"Target '{path}' was created concurrently before init could commit.",
+                    "Use 'upsert-metadata' to update an existing skill or pick a new directory.",
+                ) from exc
+            os.unlink(tmp_name)
+            tmp_name = None
+        else:
+            os.replace(tmp_name, path)
+            tmp_name = None
+    except OpsError:
+        raise
     except OSError as exc:
         raise OpsError(
             "io_error",
@@ -798,18 +1267,18 @@ def cmd_inspect(skill_dir_arg: str, host: str, root_arg: str | None) -> dict[str
     _check_regular_contained(skill_md_path, allowed_root, allow_missing=False)
     _check_regular_contained(openai_path, allowed_root, allow_missing=True)
 
-    skill_text = skill_md_path.read_text(encoding="utf-8")
-    fm_text, _body, fm_start = lint_mod._extract_frontmatter(skill_text)
+    skill_bytes = skill_md_path.read_bytes()
+    fm_text, _body_bytes, fm_start, _nl = _split_frontmatter_bytes(skill_bytes)
     fm_data = lint_mod.parse_yaml(fm_text, start_line=fm_start)[0] if fm_text is not None else None
 
     openai_data: dict[str, Any] | None = None
     openai_digest: str | None = None
     if openai_path.exists():
-        openai_text = openai_path.read_text(encoding="utf-8")
-        openai_digest = _sha256_text(openai_text)
+        openai_bytes = openai_path.read_bytes()
+        openai_digest = _sha256_bytes(openai_bytes)
         try:
-            openai_data = lint_mod.parse_yaml(openai_text, start_line=1)[0]
-        except lint_mod.YamlParseError:
+            openai_data = lint_mod.parse_yaml(openai_bytes.decode("utf-8").replace("\r\n", "\n"), start_line=1)[0]
+        except (lint_mod.YamlParseError, UnicodeDecodeError):
             openai_data = None
 
     lint_report = lint_mod.lint_skill(skill_dir, host=host)
@@ -821,7 +1290,7 @@ def cmd_inspect(skill_dir_arg: str, host: str, root_arg: str | None) -> dict[str
         "skill_dir": str(skill_dir),
         "changed_paths": [],
         "digests": {
-            "SKILL.md": _sha256_text(skill_text),
+            "SKILL.md": _sha256_bytes(skill_bytes),
             lint_mod.OPENAI_METADATA_RELPATH: openai_digest,
         },
         "frontmatter": fm_data,
@@ -839,23 +1308,10 @@ def cmd_init(
 ) -> dict[str, Any]:
     skill_dir, allowed_root = _resolve_root_and_skill_dir(skill_dir_arg, root_arg, must_exist=False)
     payload = _load_request_payload(request_arg)
+    _validate_allowed_keys(payload, INIT_ALLOWED_KEYS, "init", skill_dir)
 
     skill_md_path = skill_dir / "SKILL.md"
     openai_path = skill_dir / lint_mod.OPENAI_METADATA_RELPATH
-    if skill_md_path.exists() or skill_md_path.is_symlink():
-        raise OpsError(
-            "target_already_exists",
-            str(skill_md_path),
-            f"Target '{skill_md_path}' already exists.",
-            "Use 'upsert-metadata' to update an existing skill or pick a new directory.",
-        )
-    if openai_path.exists() or openai_path.is_symlink():
-        raise OpsError(
-            "target_already_exists",
-            str(openai_path),
-            f"Target '{openai_path}' already exists.",
-            "Use 'upsert-metadata' to update an existing skill or pick a new directory.",
-        )
 
     dir_name = skill_dir.name
     name = payload.get("name", dir_name)
@@ -906,14 +1362,12 @@ def cmd_init(
     include_openai = openai_payload is not None or host in ("openai", "all")
     openai_data: dict[str, Any] | None = None
     if include_openai:
-        if openai_payload is not None and not isinstance(openai_payload, dict):
-            raise OpsError(
-                "invalid_payload",
-                str(openai_path),
-                "'openai' must be a JSON object when provided.",
-                "Provide {'interface': {...}, 'policy': {...}} matching --describe-schema.",
-            )
-        openai_data = dict(openai_payload or {})
+        if openai_payload is not None:
+            _validate_openai_patch_types(openai_payload, openai_path)
+        openai_data = {
+            k: (dict(v) if isinstance(v, dict) else v)
+            for k, v in (openai_payload or {}).items()
+        }
         if "policy" not in openai_data:
             openai_data["policy"] = {
                 "allow_implicit_invocation": True,
@@ -941,44 +1395,113 @@ def cmd_init(
         requested_side_effects=requested_side_effects,
         explicit_dmi_in_request=explicit_dmi,
         explicit_allow_in_request=explicit_allow,
+        host=host,
         skill_dir=skill_dir,
     )
 
     skill_md_text = render_frontmatter(fm_data) + body
+    skill_md_bytes = skill_md_text.encode("utf-8")
     openai_text = render_openai_yaml(openai_data) if openai_data is not None else None
-
-    # Pre-commit full lint inside an isolated staging directory
-    with tempfile.TemporaryDirectory(prefix="skill-ops-stage-") as stage_root:
-        staged_skill = Path(stage_root) / dir_name
-        staged_skill.mkdir(parents=True, exist_ok=True)
-        (staged_skill / "SKILL.md").write_text(skill_md_text, encoding="utf-8")
-        if openai_text is not None:
-            (staged_skill / "agents").mkdir(parents=True, exist_ok=True)
-            (staged_skill / lint_mod.OPENAI_METADATA_RELPATH).write_text(openai_text, encoding="utf-8")
-        stage_report = lint_mod.lint_skill(staged_skill, host=host)
-
-    if not stage_report["ok"]:
-        raise OpsError(
-            "validation_failed",
-            str(skill_dir),
-            f"Staged skill failed lint validation with {stage_report['summary']['errors']} error(s).",
-            "Fix the reported lint findings in the request payload and retry.",
-            details={"findings": stage_report["findings"]},
-        )
+    openai_bytes = openai_text.encode("utf-8") if openai_text is not None else None
 
     changed_paths = ["SKILL.md"]
-    if openai_text is not None:
+    if openai_bytes is not None:
         changed_paths.append(lint_mod.OPENAI_METADATA_RELPATH)
 
-    if not dry_run:
+    with _skill_lock(skill_dir):
+        # Preflight BOTH destinations under lock before touching anything
         _check_regular_contained(skill_md_path, allowed_root, allow_missing=True)
-        _atomic_write_text(skill_md_path, skill_md_text)
-        if openai_text is not None:
+        if openai_bytes is not None:
             _check_regular_contained(openai_path, allowed_root, allow_missing=True)
-            _atomic_write_text(openai_path, openai_text)
-        final_report = lint_mod.lint_skill(skill_dir, host=host)
-    else:
-        final_report = stage_report
+
+        if skill_md_path.exists() or skill_md_path.is_symlink():
+            raise OpsError(
+                "target_already_exists",
+                str(skill_md_path),
+                f"Target '{skill_md_path}' already exists.",
+                "Use 'upsert-metadata' to update an existing skill or pick a new directory.",
+            )
+        if openai_path.exists() or openai_path.is_symlink():
+            raise OpsError(
+                "target_already_exists",
+                str(openai_path),
+                f"Target '{openai_path}' already exists.",
+                "Use 'upsert-metadata' to update an existing skill or pick a new directory.",
+            )
+
+        # Destination-aware full validation (supports sibling links and bundled refs)
+        stage_report = _validate_candidate_full(
+            skill_dir=skill_dir,
+            allowed_root=allowed_root,
+            host=host,
+            candidate_skill_text=skill_md_text,
+            candidate_openai_text=openai_text,
+        )
+        if not stage_report["ok"]:
+            raise OpsError(
+                "validation_failed",
+                str(skill_dir),
+                f"Staged skill failed lint validation with {stage_report['summary']['errors']} error(s).",
+                "Fix the reported lint findings in the request payload and retry.",
+                details={"findings": stage_report["findings"]},
+            )
+
+        if dry_run:
+            final_report = stage_report
+        else:
+            existed_skill_dir = skill_dir.exists()
+            existed_agents_dir = openai_path.parent.exists()
+            created_files: list[Path] = []
+            try:
+                _atomic_write_bytes(skill_md_path, skill_md_bytes, exclusive=True)
+                created_files.append(skill_md_path)
+                if openai_bytes is not None:
+                    _atomic_write_bytes(openai_path, openai_bytes, exclusive=True)
+                    created_files.append(openai_path)
+
+                final_report = lint_mod.lint_skill(skill_dir, host=host)
+                if not final_report["ok"]:
+                    raise OpsError(
+                        "validation_failed",
+                        str(skill_dir),
+                        f"Post-write lint failed with {final_report['summary']['errors']} error(s).",
+                        "Fix the reported lint findings and retry.",
+                        details={"findings": final_report["findings"]},
+                    )
+            except Exception as exc:
+                rollback_errors: list[str] = []
+                remaining_paths: list[str] = []
+                for path in reversed(created_files):
+                    try:
+                        if path.exists():
+                            path.unlink()
+                    except OSError as rb_exc:
+                        rollback_errors.append(f"{path}: {rb_exc}")
+                        remaining_paths.append(lint_mod._rel_display(path, skill_dir))
+                if not existed_agents_dir and openai_path.parent.exists():
+                    try:
+                        openai_path.parent.rmdir()
+                    except OSError:
+                        pass
+                if not existed_skill_dir and skill_dir.exists():
+                    try:
+                        skill_dir.rmdir()
+                    except OSError:
+                        pass
+                if isinstance(exc, OpsError):
+                    if rollback_errors:
+                        exc.details["rollback_errors"] = rollback_errors
+                        exc.details["remaining_changed_paths"] = remaining_paths
+                    raise exc
+                raise OpsError(
+                    "io_error",
+                    str(skill_dir),
+                    f"init failed: {exc}",
+                    "Inspect directory state and retry.",
+                    details={
+                        **({"rollback_errors": rollback_errors, "remaining_changed_paths": remaining_paths} if rollback_errors else {}),
+                    },
+                ) from exc
 
     return {
         "ok": True,
@@ -988,8 +1511,8 @@ def cmd_init(
         "skill_dir": str(skill_dir),
         "changed_paths": changed_paths,
         "digests": {
-            "SKILL.md": _sha256_text(skill_md_text),
-            lint_mod.OPENAI_METADATA_RELPATH: _sha256_text(openai_text) if openai_text is not None else None,
+            "SKILL.md": _sha256_bytes(skill_md_bytes),
+            lint_mod.OPENAI_METADATA_RELPATH: _sha256_bytes(openai_bytes) if openai_bytes is not None else None,
         },
         "lint": _lint_summary(final_report),
     }
@@ -1004,66 +1527,10 @@ def cmd_upsert_metadata(
 ) -> dict[str, Any]:
     skill_dir, allowed_root = _resolve_root_and_skill_dir(skill_dir_arg, root_arg, must_exist=True)
     payload = _load_request_payload(request_arg)
+    _validate_allowed_keys(payload, UPSERT_ALLOWED_KEYS, "upsert-metadata", skill_dir)
 
     skill_md_path = skill_dir / "SKILL.md"
     openai_path = skill_dir / lint_mod.OPENAI_METADATA_RELPATH
-    _check_regular_contained(skill_md_path, allowed_root, allow_missing=False)
-    _check_regular_contained(openai_path, allowed_root, allow_missing=True)
-
-    orig_skill_text = skill_md_path.read_text(encoding="utf-8")
-    orig_skill_digest = _sha256_text(orig_skill_text)
-    orig_openai_text = openai_path.read_text(encoding="utf-8") if openai_path.exists() else None
-    orig_openai_digest = _sha256_text(orig_openai_text) if orig_openai_text is not None else None
-
-    # Optimistic concurrency check
-    expected_digests = payload.get("expected_digests")
-    if expected_digests is not None:
-        if not isinstance(expected_digests, dict):
-            raise OpsError(
-                "invalid_payload",
-                str(skill_dir),
-                "'expected_digests' must be a JSON object mapping relative paths to SHA-256 hex strings or null.",
-                "Run 'skill_ops.py inspect <skill-dir>' to capture current digests.",
-            )
-        current_map = {
-            "SKILL.md": orig_skill_digest,
-            lint_mod.OPENAI_METADATA_RELPATH: orig_openai_digest,
-        }
-        for rel_key, expected_val in expected_digests.items():
-            if rel_key not in current_map:
-                raise OpsError(
-                    "invalid_payload",
-                    str(skill_dir),
-                    f"Unsupported key in expected_digests: {rel_key!r}.",
-                    f"Allowed keys: {', '.join(current_map.keys())}.",
-                )
-            actual_val = current_map[rel_key]
-            if actual_val != expected_val:
-                raise OpsError(
-                    "conflict_digest_mismatch",
-                    str(skill_dir / rel_key),
-                    f"Digest mismatch for '{rel_key}': expected {expected_val!r}, found {actual_val!r}.",
-                    "Re-read the Canonical Source with 'inspect', reconcile changes, and retry with fresh expected_digests.",
-                    details={"file": rel_key, "expected": expected_val, "actual": actual_val},
-                )
-
-    fm_text, body_text, fm_start = lint_mod._extract_frontmatter(orig_skill_text)
-    if fm_text is None:
-        raise OpsError(
-            "validation_failed",
-            str(skill_md_path),
-            "Existing SKILL.md does not have valid YAML frontmatter.",
-            "Repair SKILL.md frontmatter before running upsert-metadata.",
-        )
-    try:
-        fm_data, _ = lint_mod.parse_yaml(fm_text, start_line=fm_start)
-    except lint_mod.YamlParseError as exc:
-        raise OpsError(
-            "validation_failed",
-            str(skill_md_path),
-            f"Existing SKILL.md frontmatter failed YAML parsing: {exc.message} (line {exc.line}).",
-            "Fix YAML syntax in SKILL.md before running upsert-metadata.",
-        ) from exc
 
     fm_patch = payload.get("frontmatter", {})
     if not isinstance(fm_patch, dict):
@@ -1081,141 +1548,246 @@ def cmd_upsert_metadata(
             "'unset_frontmatter' must be a list of field-name strings.",
             "Pass a JSON array of frontmatter key names to remove.",
         )
+    openai_patch = payload.get("openai")
+    if openai_patch is not None:
+        _validate_openai_patch_types(openai_patch, openai_path)
 
-    new_fm = dict(fm_data)
-    for key in unset_fm:
-        new_fm.pop(key, None)
-    new_fm.update(fm_patch)
+    expected_digests = payload.get("expected_digests")
+    if expected_digests is not None and not isinstance(expected_digests, dict):
+        raise OpsError(
+            "invalid_payload",
+            str(skill_dir),
+            "'expected_digests' must be a JSON object mapping relative paths to SHA-256 hex strings or null.",
+            "Run 'skill_ops.py inspect <skill-dir>' to capture current digests.",
+        )
 
-    orig_openai_data: dict[str, Any] | None = None
-    if orig_openai_text is not None:
+    with _skill_lock(skill_dir):
+        _check_regular_contained(skill_md_path, allowed_root, allow_missing=False)
+        _check_regular_contained(openai_path, allowed_root, allow_missing=True)
+
+        orig_skill_bytes = skill_md_path.read_bytes()
+        orig_skill_digest = _sha256_bytes(orig_skill_bytes)
+        orig_skill_mode = stat.S_IMODE(os.stat(skill_md_path).st_mode)
+
+        orig_openai_bytes = openai_path.read_bytes() if openai_path.exists() else None
+        orig_openai_digest = _sha256_bytes(orig_openai_bytes) if orig_openai_bytes is not None else None
+        orig_openai_mode = (
+            stat.S_IMODE(os.stat(openai_path).st_mode) if openai_path.exists() else None
+        )
+
+        # Optimistic concurrency check under lock against exact raw-byte digests
+        if expected_digests is not None:
+            current_map = {
+                "SKILL.md": orig_skill_digest,
+                lint_mod.OPENAI_METADATA_RELPATH: orig_openai_digest,
+            }
+            for rel_key, expected_val in expected_digests.items():
+                if rel_key not in current_map:
+                    raise OpsError(
+                        "invalid_payload",
+                        str(skill_dir),
+                        f"Unsupported key in expected_digests: {rel_key!r}.",
+                        f"Allowed keys: {', '.join(current_map.keys())}.",
+                    )
+                if expected_val is not None and not isinstance(expected_val, str):
+                    raise OpsError(
+                        "invalid_payload",
+                        str(skill_dir),
+                        f"expected_digests[{rel_key!r}] must be a SHA-256 string or null.",
+                        "Run 'skill_ops.py inspect <skill-dir>' to capture current digests.",
+                    )
+                actual_val = current_map[rel_key]
+                if actual_val != expected_val:
+                    raise OpsError(
+                        "conflict_digest_mismatch",
+                        str(skill_dir / rel_key),
+                        f"Digest mismatch for '{rel_key}': expected {expected_val!r}, found {actual_val!r}.",
+                        "Re-read the Canonical Source with 'inspect', reconcile changes, and retry with fresh expected_digests.",
+                        details={"file": rel_key, "expected": expected_val, "actual": actual_val},
+                    )
+
+        fm_text, orig_body_bytes, fm_start, skill_nl = _split_frontmatter_bytes(orig_skill_bytes)
+        if fm_text is None:
+            raise OpsError(
+                "validation_failed",
+                str(skill_md_path),
+                "Existing SKILL.md does not have valid YAML frontmatter.",
+                "Repair SKILL.md frontmatter before running upsert-metadata.",
+            )
         try:
-            orig_openai_data, _ = lint_mod.parse_yaml(orig_openai_text, start_line=1)
+            fm_data, _ = lint_mod.parse_yaml(fm_text, start_line=fm_start)
         except lint_mod.YamlParseError as exc:
             raise OpsError(
                 "validation_failed",
-                str(openai_path),
-                f"Existing agents/openai.yaml failed YAML parsing: {exc.message} (line {exc.line}).",
-                "Fix YAML syntax in agents/openai.yaml before running upsert-metadata.",
+                str(skill_md_path),
+                f"Existing SKILL.md frontmatter failed YAML parsing: {exc.message} (line {exc.line}).",
+                "Fix YAML syntax in SKILL.md before running upsert-metadata.",
             ) from exc
 
-    openai_patch = payload.get("openai")
-    if openai_patch is not None and not isinstance(openai_patch, dict):
-        raise OpsError(
-            "invalid_payload",
-            str(openai_path),
-            "'openai' must be a JSON object when provided.",
-            "Pass {'interface': {...}, 'policy': {...}} to update agents/openai.yaml.",
+        new_fm = dict(fm_data)
+        for key in unset_fm:
+            new_fm.pop(key, None)
+        new_fm.update(fm_patch)
+
+        orig_openai_data: dict[str, Any] | None = None
+        openai_nl = "\n"
+        if orig_openai_bytes is not None:
+            openai_nl = "\r\n" if b"\r\n" in orig_openai_bytes else "\n"
+            try:
+                orig_openai_data, _ = lint_mod.parse_yaml(
+                    orig_openai_bytes.decode("utf-8").replace("\r\n", "\n"), start_line=1
+                )
+            except (lint_mod.YamlParseError, UnicodeDecodeError) as exc:
+                raise OpsError(
+                    "validation_failed",
+                    str(openai_path),
+                    f"Existing agents/openai.yaml failed YAML parsing: {exc}.",
+                    "Fix YAML syntax in agents/openai.yaml before running upsert-metadata.",
+                ) from exc
+
+        new_openai: dict[str, Any] | None = None
+        if orig_openai_data is not None or openai_patch is not None:
+            new_openai = {
+                k: (dict(v) if isinstance(v, dict) else v)
+                for k, v in (orig_openai_data or {}).items()
+            }
+            if openai_patch is not None:
+                for section, sec_val in openai_patch.items():
+                    if isinstance(sec_val, dict) and isinstance(new_openai.get(section), dict):
+                        merged = dict(new_openai[section])
+                        merged.update(sec_val)
+                        new_openai[section] = merged
+                    else:
+                        new_openai[section] = sec_val
+
+        requested_posture = payload.get("invocation_posture")
+        if requested_posture is None and isinstance(openai_patch, dict):
+            pol_patch = openai_patch.get("policy")
+            if isinstance(pol_patch, dict) and "invocation_posture" in pol_patch:
+                requested_posture = pol_patch["invocation_posture"]
+        requested_side_effects = payload.get("side_effects")
+        explicit_dmi = "disable-model-invocation" in fm_patch
+        explicit_allow = (
+            isinstance(openai_patch, dict)
+            and isinstance(openai_patch.get("policy"), dict)
+            and "allow_implicit_invocation" in openai_patch["policy"]
         )
 
-    new_openai: dict[str, Any] | None = None
-    if orig_openai_data is not None or openai_patch is not None:
-        new_openai = {
-            k: (dict(v) if isinstance(v, dict) else v)
-            for k, v in (orig_openai_data or {}).items()
-        }
-        if openai_patch is not None:
-            for section, sec_val in openai_patch.items():
-                if isinstance(sec_val, dict) and isinstance(new_openai.get(section), dict):
-                    merged = dict(new_openai[section])
-                    merged.update(sec_val)
-                    new_openai[section] = merged
-                else:
-                    new_openai[section] = sec_val
-
-    requested_posture = payload.get("invocation_posture")
-    if requested_posture is None and isinstance(openai_patch, dict):
-        pol_patch = openai_patch.get("policy")
-        if isinstance(pol_patch, dict) and "invocation_posture" in pol_patch:
-            requested_posture = pol_patch["invocation_posture"]
-    requested_side_effects = payload.get("side_effects")
-    explicit_dmi = "disable-model-invocation" in fm_patch
-    explicit_allow = (
-        isinstance(openai_patch, dict)
-        and isinstance(openai_patch.get("policy"), dict)
-        and "allow_implicit_invocation" in openai_patch["policy"]
-    )
-
-    new_fm, new_openai = _apply_posture_parity(
-        new_fm,
-        new_openai,
-        requested_posture=requested_posture,
-        requested_side_effects=requested_side_effects,
-        explicit_dmi_in_request=explicit_dmi,
-        explicit_allow_in_request=explicit_allow,
-        skill_dir=skill_dir,
-    )
-
-    # Preserve exact original text when semantic data is unchanged (idempotent no-op)
-    fm_changed = new_fm != fm_data
-    openai_changed = new_openai != orig_openai_data
-
-    candidate_skill_text = (render_frontmatter(new_fm) + body_text) if fm_changed else orig_skill_text
-    candidate_openai_text = (
-        render_openai_yaml(new_openai)
-        if (openai_changed and new_openai is not None)
-        else orig_openai_text
-    )
-
-    # Pre-commit validation of rendered metadata before touching disk
-    meta_findings = _validate_rendered_metadata(
-        skill_dir=skill_dir,
-        dir_name=skill_dir.name,
-        host=host,
-        skill_md_text=candidate_skill_text,
-        openai_text=candidate_openai_text,
-    )
-    meta_errors = [f for f in meta_findings if f["severity"] == "error"]
-    if meta_errors:
-        raise OpsError(
-            "validation_failed",
-            str(skill_dir),
-            f"Candidate metadata failed lint validation with {len(meta_errors)} error(s).",
-            "Fix the reported lint findings in the request payload and retry.",
-            details={"findings": meta_findings},
+        new_fm, new_openai = _apply_posture_parity(
+            new_fm,
+            new_openai,
+            requested_posture=requested_posture,
+            requested_side_effects=requested_side_effects,
+            explicit_dmi_in_request=explicit_dmi,
+            explicit_allow_in_request=explicit_allow,
+            host=host,
+            skill_dir=skill_dir,
         )
 
-    changed_paths: list[str] = []
-    if candidate_skill_text != orig_skill_text:
-        changed_paths.append("SKILL.md")
-    if candidate_openai_text != orig_openai_text:
-        changed_paths.append(lint_mod.OPENAI_METADATA_RELPATH)
+        fm_changed = new_fm != fm_data
+        openai_changed = new_openai != orig_openai_data
 
-    if not dry_run and changed_paths:
-        wrote_skill = False
-        try:
-            if "SKILL.md" in changed_paths:
-                _atomic_write_text(skill_md_path, candidate_skill_text)
-                wrote_skill = True
-            if lint_mod.OPENAI_METADATA_RELPATH in changed_paths and candidate_openai_text is not None:
-                _atomic_write_text(openai_path, candidate_openai_text)
-        except Exception:
-            if wrote_skill:
-                try:
-                    _atomic_write_text(skill_md_path, orig_skill_text)
-                except Exception:
-                    pass
-            raise
+        candidate_skill_bytes = (
+            render_frontmatter(new_fm, newline=skill_nl).encode("utf-8") + orig_body_bytes
+            if fm_changed
+            else orig_skill_bytes
+        )
+        candidate_openai_bytes = (
+            render_openai_yaml(new_openai, newline=openai_nl).encode("utf-8")
+            if (openai_changed and new_openai is not None)
+            else orig_openai_bytes
+        )
 
-    if dry_run:
-        lint_info = {
-            "ok": True,
-            "exit_code": 0,
-            "errors": 0,
-            "warnings": sum(1 for f in meta_findings if f["severity"] == "warning"),
-            "findings": meta_findings,
-        }
-    else:
-        final_report = lint_mod.lint_skill(skill_dir, host=host)
-        lint_info = _lint_summary(final_report)
-        if not final_report["ok"]:
+        candidate_skill_text = candidate_skill_bytes.decode("utf-8").replace("\r\n", "\n")
+        candidate_openai_text = (
+            candidate_openai_bytes.decode("utf-8").replace("\r\n", "\n")
+            if candidate_openai_bytes is not None
+            else None
+        )
+
+        # Full destination-aware validation BEFORE touching disk (same check for dry-run & apply!)
+        pre_report = _validate_candidate_full(
+            skill_dir=skill_dir,
+            allowed_root=allowed_root,
+            host=host,
+            candidate_skill_text=candidate_skill_text,
+            candidate_openai_text=candidate_openai_text,
+        )
+        if not pre_report["ok"]:
             raise OpsError(
                 "validation_failed",
                 str(skill_dir),
-                f"Post-write lint failed with {final_report['summary']['errors']} error(s).",
-                "Inspect findings and fix remaining skill issues.",
-                details={"findings": final_report["findings"]},
+                f"Candidate skill failed lint validation with {pre_report['summary']['errors']} error(s).",
+                "Fix the reported lint findings before applying metadata updates.",
+                details={"findings": pre_report["findings"]},
             )
+
+        changed_paths: list[str] = []
+        if candidate_skill_bytes != orig_skill_bytes:
+            changed_paths.append("SKILL.md")
+        if candidate_openai_bytes != orig_openai_bytes:
+            changed_paths.append(lint_mod.OPENAI_METADATA_RELPATH)
+
+        if dry_run or not changed_paths:
+            final_report = pre_report
+        else:
+            wrote_skill = False
+            wrote_openai = False
+            existed_agents_dir = openai_path.parent.exists()
+            try:
+                if "SKILL.md" in changed_paths:
+                    _atomic_write_bytes(skill_md_path, candidate_skill_bytes, mode=orig_skill_mode)
+                    wrote_skill = True
+                if lint_mod.OPENAI_METADATA_RELPATH in changed_paths and candidate_openai_bytes is not None:
+                    _atomic_write_bytes(openai_path, candidate_openai_bytes, mode=orig_openai_mode)
+                    wrote_openai = True
+
+                final_report = lint_mod.lint_skill(skill_dir, host=host)
+                if not final_report["ok"]:
+                    raise OpsError(
+                        "validation_failed",
+                        str(skill_dir),
+                        f"Post-write lint failed with {final_report['summary']['errors']} error(s).",
+                        "Inspect findings and fix remaining skill issues.",
+                        details={"findings": final_report["findings"]},
+                    )
+            except Exception as exc:
+                rollback_errors: list[str] = []
+                remaining_paths: list[str] = []
+                if wrote_openai:
+                    try:
+                        if orig_openai_bytes is not None:
+                            _atomic_write_bytes(openai_path, orig_openai_bytes, mode=orig_openai_mode)
+                        elif openai_path.exists():
+                            openai_path.unlink()
+                            if not existed_agents_dir and openai_path.parent.exists():
+                                try:
+                                    openai_path.parent.rmdir()
+                                except OSError:
+                                    pass
+                    except Exception as rb_exc:
+                        rollback_errors.append(f"{openai_path}: {rb_exc}")
+                        remaining_paths.append(lint_mod.OPENAI_METADATA_RELPATH)
+                if wrote_skill:
+                    try:
+                        _atomic_write_bytes(skill_md_path, orig_skill_bytes, mode=orig_skill_mode)
+                    except Exception as rb_exc:
+                        rollback_errors.append(f"{skill_md_path}: {rb_exc}")
+                        remaining_paths.append("SKILL.md")
+                if isinstance(exc, OpsError):
+                    if rollback_errors:
+                        exc.details["rollback_errors"] = rollback_errors
+                        exc.details["remaining_changed_paths"] = remaining_paths
+                    raise exc
+                raise OpsError(
+                    "io_error",
+                    str(skill_dir),
+                    f"upsert-metadata failed: {exc}",
+                    "Inspect directory state and retry.",
+                    details={
+                        **({"rollback_errors": rollback_errors, "remaining_changed_paths": remaining_paths} if rollback_errors else {}),
+                    },
+                ) from exc
 
     return {
         "ok": True,
@@ -1225,17 +1797,17 @@ def cmd_upsert_metadata(
         "skill_dir": str(skill_dir),
         "changed_paths": changed_paths,
         "digests": {
-            "SKILL.md": _sha256_text(candidate_skill_text),
+            "SKILL.md": _sha256_bytes(candidate_skill_bytes),
             lint_mod.OPENAI_METADATA_RELPATH: (
-                _sha256_text(candidate_openai_text) if candidate_openai_text is not None else None
+                _sha256_bytes(candidate_openai_bytes) if candidate_openai_bytes is not None else None
             ),
         },
-        "lint": lint_info,
+        "lint": _lint_summary(final_report),
     }
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+def _build_parser() -> _JsonArgumentParser:
+    parser = _JsonArgumentParser(
         prog="skill_ops.py",
         description="Inspect, scaffold, and deterministically update Agent Skill metadata.",
     )
@@ -1247,9 +1819,9 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     for name, help_text, needs_request, supports_dry_run in (
-        ("inspect", "Read skill frontmatter, agents/openai.yaml, SHA-256 digests, and lint status.", False, False),
+        ("inspect", "Read skill frontmatter, agents/openai.yaml, raw-byte SHA-256 digests, and lint status.", False, False),
         ("init", "Scaffold a new skill directory with validated SKILL.md and optional agents/openai.yaml.", True, True),
-        ("upsert-metadata", "Update SKILL.md frontmatter and/or agents/openai.yaml while preserving body.", True, True),
+        ("upsert-metadata", "Update SKILL.md frontmatter and/or agents/openai.yaml while preserving body bytes.", True, True),
     ):
         sp = sub.add_parser(name, help=help_text)
         sp.add_argument("skill_dir", help="Target skill directory path.")
@@ -1283,6 +1855,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     try:
         args = parser.parse_args(argv)
+    except OpsError as err:
+        print(json.dumps(err.to_dict(), indent=2), file=sys.stderr)
+        return err.exit_code
     except SystemExit as exc:
         return int(exc.code) if isinstance(exc.code, int) else EXIT_USAGE_OR_ROOT_ERROR
 

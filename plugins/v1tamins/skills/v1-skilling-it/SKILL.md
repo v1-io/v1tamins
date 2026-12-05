@@ -125,14 +125,17 @@ a conflict instead of overwriting from conversation memory.
 
 Run the bundled [lint_skill.py](scripts/lint_skill.py) against the target skill
 directory to enforce portable structure, frontmatter schema, link containment,
-and host-adapter posture parity. Run it from this skill's directory, or locate
-`$SKILL_ROOT` with [resolve-skill-root.sh](../../scripts/resolve-skill-root.sh)
-(`v1-skilling-it scripts/lint_skill.py`) when only the plugin root is known:
+and host-adapter posture parity. Run bundled scripts from this skill's
+directory, or locate `$SKILL_ROOT` with
+[resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) using the exact
+script you are invoking (`v1-skilling-it scripts/lint_skill.py` or
+`v1-skilling-it scripts/skill_ops.py`) so an older copy cannot satisfy the
+marker for a newer executable:
 
 ```bash
-python3 "$SKILL_ROOT/scripts/lint_skill.py" <target-skill-dir> --host <portable|anthropic|openai|all> --json
-python3 "$SKILL_ROOT/scripts/lint_skill.py" --describe-schema [portable|anthropic|openai|all]
-python3 "$SKILL_ROOT/scripts/skill_ops.py" --describe-schema
+python3 "$LINT_SKILL_ROOT/scripts/lint_skill.py" <target-skill-dir> --host <portable|anthropic|openai|all> --json
+python3 "$LINT_SKILL_ROOT/scripts/lint_skill.py" --describe-schema [portable|anthropic|openai|all]
+python3 "$OPS_SKILL_ROOT/scripts/skill_ops.py" --describe-schema
 ```
 
 Fix any nonzero validation error before proceeding; query `--describe-schema` on

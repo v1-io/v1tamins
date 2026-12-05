@@ -50,7 +50,10 @@ Read [architecture decisions](references/architecture.md) during design or
 audit, and when a proposed change alters capability or resource boundaries.
 Run the read-only [plugin_inventory.py](scripts/plugin_inventory.py)
 (`<plugin-root> [--repo-root <dir>] --json`; `--describe-schema` for output
-contract) to enumerate the package, measure exact byte sizes by load tier
+contract)—locating `$SKILL_ROOT` via
+[resolve-skill-root.sh](../../scripts/resolve-skill-root.sh)
+(`v1-bigxtha-plugin scripts/plugin_inventory.py`) when auditing from another
+repository—to enumerate the package, measure exact byte sizes by load tier
 (always-loaded vs. on-demand), map cross-skill shared consumers, and surface
 static validator-without-writer candidates without executing inspected scripts.
 Distinguish files enumerated, governing content read, and behavior observed; a

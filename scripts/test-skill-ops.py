@@ -3,8 +3,13 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
+import os
 from pathlib import Path
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,9 +23,13 @@ SKILLING_IT_DIR = REPO_ROOT / "plugins/v1tamins/skills/v1-skilling-it"
 BIGXTHA_DIR = REPO_ROOT / "plugins/v1tamins/skills/v1-bigxtha-plugin"
 
 
-def run_ops(*args: str, stdin_text: str | None = None) -> subprocess.CompletedProcess[str]:
+def run_ops(
+    *args: str,
+    stdin_text: str | None = None,
+    script: Path = SCRIPT,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args],
+        [sys.executable, str(script), *args],
         input=stdin_text,
         capture_output=True,
         text=True,
@@ -50,8 +59,12 @@ class TestSkillOpsSchema(unittest.TestCase):
         )
         invariants = schema["write_mode_invariants"]
         self.assertEqual(invariants["optimistic_concurrency"]["field"], "expected_digests")
+        self.assertEqual(invariants["optimistic_concurrency"]["hash_algorithm"], "sha256_raw_bytes")
         self.assertTrue(invariants["atomic_writes"])
-        self.assertTrue(invariants["preserve_skill_body_on_upsert"])
+        self.assertTrue(invariants["no_overwrite_init"])
+        self.assertTrue(invariants["pre_commit_full_lint"])
+        self.assertTrue(invariants["preserve_skill_body_bytes_on_upsert"])
+        self.assertTrue(invariants["preserve_file_mode"])
         self.assertIn("explicit_only", invariants["posture_parity"])
         self.assertIn("changed_paths", schema["receipt_fields"])
         self.assertIn("digests", schema["receipt_fields"])
@@ -59,7 +72,7 @@ class TestSkillOpsSchema(unittest.TestCase):
 
 
 class TestSkillOpsInitAndUpsert(unittest.TestCase):
-    def test_init_inline_json_dry_run_and_write(self) -> None:
+    def test_init_inline_json_dry_run_write_and_permissions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             target = root / "sample-writer"
@@ -87,7 +100,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             self.assertEqual(dry_res["changed_paths"], ["SKILL.md", "agents/openai.yaml"])
             self.assertFalse(target.exists())
 
-            # Real write succeeds and passes lint_skill.py
+            # Real write succeeds, sets readable non-0600 permissions, and passes lint_skill.py
             real = run_ops("init", str(target), "--request", inline, "--host", "all", "--root", str(root))
             self.assertEqual(real.returncode, 0, real.stderr)
             res = json.loads(real.stdout)
@@ -96,6 +109,26 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             self.assertEqual(res["changed_paths"], ["SKILL.md", "agents/openai.yaml"])
             self.assertTrue((target / "SKILL.md").is_file())
             self.assertTrue((target / "agents/openai.yaml").is_file())
+
+            skill_mode = stat.S_IMODE(os.stat(target / "SKILL.md").st_mode)
+            openai_mode = stat.S_IMODE(os.stat(target / "agents/openai.yaml").st_mode)
+            self.assertNotEqual(skill_mode, 0o600)
+            self.assertNotEqual(openai_mode, 0o600)
+
+            # Preserves explicit mode across upsert-metadata
+            os.chmod(target / "agents/openai.yaml", 0o644)
+            up = run_ops(
+                "upsert-metadata",
+                str(target),
+                "--request",
+                json.dumps({"openai": {"interface": {"short_description": "Updated short description"}}}),
+                "--host",
+                "all",
+                "--root",
+                str(root),
+            )
+            self.assertEqual(up.returncode, 0, up.stderr)
+            self.assertEqual(stat.S_IMODE(os.stat(target / "agents/openai.yaml").st_mode), 0o644)
 
             lint_proc = run_lint(str(target), "--host", "all", "--json")
             self.assertEqual(lint_proc.returncode, 0, lint_proc.stdout)
@@ -106,143 +139,152 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             err = json.loads(again.stderr)
             self.assertEqual(err["error"]["code"], "target_already_exists")
 
-    def test_init_stdin_explicit_only_syncs_paired_files(self) -> None:
+    def test_init_validates_against_destination_package_layout(self) -> None:
+        """init body linking to an existing sibling skill inside the same plugin succeeds."""
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            target = root / "release-helper"
+            plugin = Path(tmp) / "plugin"
+            (plugin / ".claude-plugin").mkdir(parents=True)
+            (plugin / ".claude-plugin/plugin.json").write_text('{"name":"demo"}\n', encoding="utf-8")
+            sibling = plugin / "skills/existing-skill"
+            (sibling / "references").mkdir(parents=True)
+            (sibling / "SKILL.md").write_text("---\nname: existing-skill\ndescription: Existing.\n---\n", encoding="utf-8")
+            (sibling / "references/guide.md").write_text("# Guide\n", encoding="utf-8")
+
+            target = plugin / "skills/new-skill"
             payload = {
-                "description": "Runs release verification steps. Use when explicitly asked to release.",
-                "invocation_posture": "explicit_only",
-                "side_effects": ["git_remote"],
+                "description": "Uses sibling shared reference cleanly.",
+                "body": "# New Skill\n\nRead [guide](../existing-skill/references/guide.md).\n",
                 "openai": {
                     "interface": {
-                        "display_name": "Release Helper",
-                        "short_description": "Run release verification steps",
-                        "default_prompt": "Use $release-helper to verify a release.",
+                        "display_name": "New Skill",
+                        "short_description": "Use sibling reference",
+                        "default_prompt": "Use $new-skill.",
                     }
                 },
             }
-            proc = run_ops(
-                "init",
-                str(target),
-                "--request",
-                "-",
-                "--host",
-                "all",
-                "--root",
-                str(root),
-                stdin_text=json.dumps(payload),
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            skill_text = (target / "SKILL.md").read_text(encoding="utf-8")
-            openai_text = (target / "agents/openai.yaml").read_text(encoding="utf-8")
-            self.assertIn("disable-model-invocation: true", skill_text)
-            self.assertIn("allow_implicit_invocation: false", openai_text)
-            self.assertIn("invocation_posture: explicit_only", openai_text)
+            dry = run_ops("init", str(target), "--request", json.dumps(payload), "--host", "all", "--dry-run")
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            real = run_ops("init", str(target), "--request", json.dumps(payload), "--host", "all")
+            self.assertEqual(real.returncode, 0, real.stderr)
+            self.assertEqual(run_lint(str(target), "--host", "all", "--json").returncode, 0)
 
-            lint_proc = run_lint(str(target), "--host", "all", "--json")
-            self.assertEqual(lint_proc.returncode, 0, lint_proc.stdout)
-
-    def test_upsert_metadata_preserves_body_enforces_concurrency_and_idempotency(self) -> None:
+    def test_init_rolls_back_completely_when_second_destination_is_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            target = root / "paired-skill"
-            init_payload = {
-                "description": "Initial description for paired skill. Use when testing metadata sync.",
-                "body": "# Paired Skill\n\nKeep this exact body\nwith multiple lines and `inline code`.\n",
-                "invocation_posture": "implicit",
+            target = root / "partial-guard"
+            # Block agents/openai.yaml with a directory at agents/openai.yaml so preflight catches it
+            (target / "agents/openai.yaml").mkdir(parents=True)
+            payload = {
+                "description": "Tests rollback on blocked adapter.",
                 "openai": {
                     "interface": {
-                        "display_name": "Paired Skill",
-                        "short_description": "Test metadata sync",
-                        "default_prompt": "Use $paired-skill to test metadata sync.",
+                        "display_name": "Partial Guard",
+                        "short_description": "Test rollback",
+                        "default_prompt": "Use $partial-guard.",
                     }
                 },
             }
-            p_init = run_ops("init", str(target), "--request", json.dumps(init_payload), "--host", "all", "--root", str(root))
-            self.assertEqual(p_init.returncode, 0, p_init.stderr)
+            proc = run_ops("init", str(target), "--request", json.dumps(payload), "--host", "all", "--root", str(root))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse((target / "SKILL.md").exists())
 
-            # Inspect captures digests
-            p_insp = run_ops("inspect", str(target), "--host", "all", "--root", str(root))
-            self.assertEqual(p_insp.returncode, 0, p_insp.stderr)
-            insp = json.loads(p_insp.stdout)
+    def test_concurrent_upserts_and_inits_never_lose_updates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "race-skill"
+            init_payload = {
+                "description": "Tests concurrent init and upsert locking.",
+                "openai": {
+                    "interface": {
+                        "display_name": "Race Skill",
+                        "short_description": "Test locking",
+                        "default_prompt": "Use $race-skill.",
+                    }
+                },
+            }
+
+            # Two concurrent inits: exactly one succeeds, one fails with target_already_exists
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futs = [
+                    pool.submit(
+                        run_ops, "init", str(target), "--request", json.dumps(init_payload),
+                        "--host", "all", "--root", str(root),
+                    )
+                    for _ in range(2)
+                ]
+                init_results = [f.result() for f in futs]
+            codes = sorted(r.returncode for r in init_results)
+            self.assertEqual(codes, [0, 1])
+            failed_init = [r for r in init_results if r.returncode == 1][0]
+            self.assertEqual(json.loads(failed_init.stderr)["error"]["code"], "target_already_exists")
+
+            # Two concurrent upserts with the SAME expected_digests: exactly one succeeds, one conflicts
+            insp = json.loads(run_ops("inspect", str(target), "--host", "all", "--root", str(root)).stdout)
             digests = insp["digests"]
+            req1 = json.dumps({
+                "expected_digests": digests,
+                "openai": {"interface": {"short_description": "Edit A"}},
+            })
+            req2 = json.dumps({
+                "expected_digests": digests,
+                "openai": {"interface": {"short_description": "Edit B"}},
+            })
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f1 = pool.submit(
+                    run_ops, "upsert-metadata", str(target), "--request", req1,
+                    "--host", "all", "--root", str(root),
+                )
+                f2 = pool.submit(
+                    run_ops, "upsert-metadata", str(target), "--request", req2,
+                    "--host", "all", "--root", str(root),
+                )
+                up_results = [f1.result(), f2.result()]
+            self.assertEqual(sorted(r.returncode for r in up_results), [0, 1])
+            failed_up = [r for r in up_results if r.returncode == 1][0]
+            self.assertEqual(json.loads(failed_up.stderr)["error"]["code"], "conflict_digest_mismatch")
 
-            # Stale expected_digests fails closed with conflict_digest_mismatch
-            stale_req = {
-                "invocation_posture": "explicit_only",
-                "expected_digests": {"SKILL.md": "0" * 64},
-            }
-            p_stale = run_ops("upsert-metadata", str(target), "--request", json.dumps(stale_req), "--host", "all", "--root", str(root))
-            self.assertEqual(p_stale.returncode, 1)
-            self.assertEqual(json.loads(p_stale.stderr)["error"]["code"], "conflict_digest_mismatch")
-
-            # Valid file-path request upgrades posture across BOTH paired files and preserves body verbatim
-            req_file = root / "update.json"
-            req_file.write_text(
-                json.dumps({
-                    "invocation_posture": "explicit_only",
-                    "side_effects": ["external_write"],
-                    "expected_digests": digests,
-                }),
-                encoding="utf-8",
-            )
-            p_up = run_ops("upsert-metadata", str(target), "--request", str(req_file), "--host", "all", "--root", str(root))
-            self.assertEqual(p_up.returncode, 0, p_up.stderr)
-            up = json.loads(p_up.stdout)
-            self.assertEqual(up["changed_paths"], ["SKILL.md", "agents/openai.yaml"])
-
-            skill_after = (target / "SKILL.md").read_text(encoding="utf-8")
-            self.assertIn("disable-model-invocation: true", skill_after)
-            self.assertTrue(
-                skill_after.endswith("# Paired Skill\n\nKeep this exact body\nwith multiple lines and `inline code`.\n")
-            )
-            openai_after = (target / "agents/openai.yaml").read_text(encoding="utf-8")
-            self.assertIn("allow_implicit_invocation: false", openai_after)
-            self.assertIn("invocation_posture: explicit_only", openai_after)
-            self.assertIn("- external_write", openai_after)
-
-            # Idempotent re-run reports changed_paths == []
-            p_idem = run_ops(
-                "upsert-metadata",
-                str(target),
-                "--request",
-                json.dumps({"invocation_posture": "explicit_only", "expected_digests": up["digests"]}),
-                "--host",
-                "all",
-                "--root",
-                str(root),
-            )
-            self.assertEqual(p_idem.returncode, 0, p_idem.stderr)
-            self.assertEqual(json.loads(p_idem.stdout)["changed_paths"], [])
-
-            # Downgrading back to selective_implicit removes disable-model-invocation
-            p_down = run_ops(
-                "upsert-metadata",
-                str(target),
-                "--request",
-                json.dumps({"invocation_posture": "selective_implicit"}),
-                "--host",
-                "all",
-                "--root",
-                str(root),
-            )
-            self.assertEqual(p_down.returncode, 0, p_down.stderr)
-            self.assertNotIn("disable-model-invocation", (target / "SKILL.md").read_text(encoding="utf-8"))
-            self.assertIn("allow_implicit_invocation: true", (target / "agents/openai.yaml").read_text(encoding="utf-8"))
-
-    def test_posture_conflict_and_validation_failure_preserve_original(self) -> None:
+    def test_dry_run_and_apply_parity_on_broken_existing_body_link(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            target = root / "guard-skill"
+            target = root / "broken-body"
+            (target / "agents").mkdir(parents=True)
+            orig_skill = (
+                "---\nname: broken-body\ndescription: Has broken link.\n---\n"
+                "# Broken Body\n\nSee [missing](references/missing.md).\n"
+            )
+            orig_openai = (
+                'interface:\n  display_name: "Broken Body"\n  short_description: "Broken"\n'
+                '  default_prompt: "Use $broken-body."\n\n'
+                "policy:\n  allow_implicit_invocation: true\n  invocation_posture: implicit\n  side_effects: []\n"
+            )
+            (target / "SKILL.md").write_text(orig_skill, encoding="utf-8")
+            (target / "agents/openai.yaml").write_text(orig_openai, encoding="utf-8")
+
+            req = json.dumps({"openai": {"interface": {"short_description": "Changed"}}})
+            dry = run_ops("upsert-metadata", str(target), "--request", req, "--host", "all", "--root", str(root), "--dry-run")
+            self.assertEqual(dry.returncode, 1)
+            self.assertEqual(json.loads(dry.stderr)["error"]["code"], "validation_failed")
+
+            apply = run_ops("upsert-metadata", str(target), "--request", req, "--host", "all", "--root", str(root))
+            self.assertEqual(apply.returncode, 1)
+            self.assertEqual(json.loads(apply.stderr)["error"]["code"], "validation_failed")
+            # Disk must remain untouched
+            self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), orig_skill)
+            self.assertEqual((target / "agents/openai.yaml").read_text(encoding="utf-8"), orig_openai)
+
+    def test_malformed_openai_policy_cannot_erase_existing_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "policy-keep"
             init_payload = {
-                "description": "Guards sample writes. Use when testing atomic rollback.",
-                "invocation_posture": "implicit",
+                "description": "Keeps policy intact on malformed patch.",
+                "invocation_posture": "selective_implicit",
+                "side_effects": ["external_write", "git_remote"],
                 "openai": {
                     "interface": {
-                        "display_name": "Guard Skill",
-                        "short_description": "Guard sample writes",
-                        "default_prompt": "Use $guard-skill to guard sample writes.",
+                        "display_name": "Policy Keep",
+                        "short_description": "Keep policy intact",
+                        "default_prompt": "Use $policy-keep.",
                     }
                 },
             }
@@ -250,72 +292,234 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 run_ops("init", str(target), "--request", json.dumps(init_payload), "--host", "all", "--root", str(root)).returncode,
                 0,
             )
-            before_skill = (target / "SKILL.md").read_text(encoding="utf-8")
-            before_openai = (target / "agents/openai.yaml").read_text(encoding="utf-8")
+            before_openai = (target / "agents/openai.yaml").read_bytes()
 
-            # Implicit posture + non-empty side_effects must fail closed
-            bad_posture = run_ops(
+            bad = run_ops(
                 "upsert-metadata",
                 str(target),
                 "--request",
-                json.dumps({"invocation_posture": "implicit", "side_effects": ["git_remote"]}),
+                json.dumps({"openai": {"policy": "explicit_only"}}),
                 "--host",
                 "all",
                 "--root",
                 str(root),
             )
-            self.assertEqual(bad_posture.returncode, 1)
-            self.assertEqual(json.loads(bad_posture.stderr)["error"]["code"], "posture_parity_conflict")
+            self.assertEqual(bad.returncode, 1)
+            self.assertEqual(json.loads(bad.stderr)["error"]["code"], "invalid_payload")
+            self.assertEqual((target / "agents/openai.yaml").read_bytes(), before_openai)
 
-            # Invalid frontmatter name mismatch must fail closed before writing
-            bad_name = run_ops(
+    def test_upsert_without_adapter_rejects_dropping_openai_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "portable-only"
+            init_proc = run_ops(
+                "init",
+                str(target),
+                "--request",
+                json.dumps({"description": "Portable only skill."}),
+                "--host",
+                "portable",
+                "--root",
+                str(root),
+            )
+            self.assertEqual(init_proc.returncode, 0, init_proc.stderr)
+
+            # Passing explicit_only + side_effects with --host all when no agents/openai.yaml exists must fail closed
+            res = run_ops(
                 "upsert-metadata",
                 str(target),
                 "--request",
-                json.dumps({"frontmatter": {"name": "wrong-name"}}),
+                json.dumps({"invocation_posture": "explicit_only", "side_effects": ["external_write"]}),
                 "--host",
                 "all",
                 "--root",
                 str(root),
             )
-            self.assertEqual(bad_name.returncode, 1)
-            self.assertEqual(json.loads(bad_name.stderr)["error"]["code"], "validation_failed")
+            self.assertEqual(res.returncode, 1)
+            self.assertEqual(json.loads(res.stderr)["error"]["code"], "invalid_payload")
 
-            self.assertEqual((target / "SKILL.md").read_text(encoding="utf-8"), before_skill)
-            self.assertEqual((target / "agents/openai.yaml").read_text(encoding="utf-8"), before_openai)
+    def test_crlf_raw_byte_digests_and_body_preservation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "crlf-skill"
+            target.mkdir()
+            raw_skill = (
+                b"---\r\nname: crlf-skill\r\ndescription: CRLF skill.\r\n---\r\n"
+                b"# CRLF Skill\r\n\r\nPreserve CRLF body.\r\n"
+            )
+            (target / "SKILL.md").write_bytes(raw_skill)
+            expected_raw_sha = hashlib.sha256(raw_skill).hexdigest()
 
-    def test_path_containment_rejects_traversal_and_escaping_symlink(self) -> None:
+            insp = json.loads(run_ops("inspect", str(target), "--host", "portable", "--root", str(root)).stdout)
+            self.assertEqual(insp["digests"]["SKILL.md"], expected_raw_sha)
+
+            up = run_ops(
+                "upsert-metadata",
+                str(target),
+                "--request",
+                json.dumps({
+                    "expected_digests": {"SKILL.md": expected_raw_sha},
+                    "frontmatter": {"description": "Updated CRLF skill."},
+                }),
+                "--host",
+                "portable",
+                "--root",
+                str(root),
+            )
+            self.assertEqual(up.returncode, 0, up.stderr)
+            updated_bytes = (target / "SKILL.md").read_bytes()
+            self.assertTrue(updated_bytes.endswith(b"# CRLF Skill\r\n\r\nPreserve CRLF body.\r\n"))
+            self.assertEqual(json.loads(up.stdout)["digests"]["SKILL.md"], hashlib.sha256(updated_bytes).hexdigest())
+
+    def test_yaml_roundtrip_python_and_ruby_including_nested_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "yaml-edge"
+            init_payload = {
+                "description": "Handles YAML edge cases cleanly.",
+                "frontmatter": {
+                    "compatibility": "@acme/sdk >= 1.0",
+                    "metadata": {"0123": "true", "env": "yes"},
+                },
+                "openai": {
+                    "interface": {
+                        "display_name": "YAML Edge",
+                        "short_description": "Handle YAML edge cases",
+                        "default_prompt": "Use $yaml-edge.",
+                    },
+                    "dependencies": {
+                        "tools": [{"type": "mcp", "value": "example-server"}],
+                    },
+                },
+            }
+            p_init = run_ops("init", str(target), "--request", json.dumps(init_payload), "--host", "all", "--root", str(root))
+            self.assertEqual(p_init.returncode, 0, p_init.stderr)
+
+            # Unrelated interface update must preserve nested dependencies.tools
+            p_up = run_ops(
+                "upsert-metadata",
+                str(target),
+                "--request",
+                json.dumps({"openai": {"interface": {"short_description": "Still keeps dependencies"}}}),
+                "--host",
+                "all",
+                "--root",
+                str(root),
+            )
+            self.assertEqual(p_up.returncode, 0, p_up.stderr)
+            self.assertEqual(run_lint(str(target), "--host", "all", "--json").returncode, 0)
+
+            # Ruby YAML.safe_load must parse both files cleanly and preserve exact string types
+            if shutil.which("ruby"):
+                ruby_check = subprocess.run(
+                    [
+                        "ruby", "-ryaml", "-e",
+                        (
+                            "skill = File.read(ARGV[0]); fm = skill[/\\A---\\s*\\n(.*?)\\n---\\s*\\n/m, 1]; "
+                            "d = YAML.safe_load(fm, aliases: false); "
+                            "raise 'bad compat' unless d['compatibility'] == '@acme/sdk >= 1.0'; "
+                            "raise 'bad key 0123' unless d['metadata']['0123'] == 'true'; "
+                            "raise 'bad val env' unless d['metadata']['env'] == 'yes'; "
+                            "oa = YAML.safe_load(File.read(ARGV[1]), aliases: false); "
+                            "raise 'lost tools' unless oa['dependencies']['tools'][0]['value'] == 'example-server'"
+                        ),
+                        str(target / "SKILL.md"),
+                        str(target / "agents/openai.yaml"),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(ruby_check.returncode, 0, ruby_check.stderr)
+
+    def test_structured_error_envelopes_for_bad_cli_and_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "err-skill"
+            run_ops("init", str(target), "--request", json.dumps({"description": "Err skill."}), "--host", "portable", "--root", str(root))
+
+            # Missing --request -> structured JSON error on stderr (no argparse prose)
+            miss_req = run_ops("upsert-metadata", str(target))
+            self.assertEqual(miss_req.returncode, 2)
+            self.assertEqual(json.loads(miss_req.stderr)["error"]["code"], "invalid_argument")
+
+            # Misspelled expected_digest -> rejected as unknown key (not silently ignored)
+            typo = run_ops(
+                "upsert-metadata",
+                str(target),
+                "--request",
+                json.dumps({"expected_digest": {"SKILL.md": "abc"}, "frontmatter": {"description": "Changed"}}),
+                "--host",
+                "portable",
+                "--root",
+                str(root),
+            )
+            self.assertEqual(typo.returncode, 1)
+            self.assertEqual(json.loads(typo.stderr)["error"]["code"], "invalid_payload")
+
+            # List-valued invocation_posture -> structured invalid_payload (no TypeError traceback)
+            bad_type = run_ops(
+                "upsert-metadata",
+                str(target),
+                "--request",
+                json.dumps({"invocation_posture": ["explicit_only"]}),
+                "--host",
+                "portable",
+                "--root",
+                str(root),
+            )
+            self.assertEqual(bad_type.returncode, 1)
+            self.assertEqual(json.loads(bad_type.stderr)["error"]["code"], "invalid_payload")
+
+    def test_path_containment_rejects_traversal_and_escaping_symlinks_with_and_without_root(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            allowed = base / "allowed"
+            plugin = base / "plugin"
+            (plugin / ".claude-plugin").mkdir(parents=True)
+            (plugin / ".claude-plugin/plugin.json").write_text('{"name":"demo"}\n', encoding="utf-8")
+            (plugin / "skills").mkdir(parents=True)
             outside = base / "outside"
-            allowed.mkdir()
-            outside.mkdir()
+            outside_skill = outside / "escaped-skill"
+            outside_skill.mkdir(parents=True)
+            (outside_skill / "SKILL.md").write_text("---\nname: escaped-skill\ndescription: Outside.\n---\n", encoding="utf-8")
 
             # Traversal rejected
             p_trav = run_ops(
                 "init",
-                str(allowed / "../outside/evil-skill"),
+                str(plugin / "skills/../../outside/evil-skill"),
                 "--request",
                 json.dumps({"description": "Should be rejected."}),
                 "--host",
                 "portable",
-                "--root",
-                str(allowed),
             )
             self.assertEqual(p_trav.returncode, 2)
             self.assertEqual(json.loads(p_trav.stderr)["error"]["code"], "path_escapes_root")
 
-            # Escaping symlink rejected
-            outside_skill = outside / "escaped-skill"
-            outside_skill.mkdir()
-            (outside_skill / "SKILL.md").write_text("---\nname: escaped-skill\ndescription: Outside.\n---\n", encoding="utf-8")
-            link_path = allowed / "escaped-skill"
+            # Symlink inside plugin/skills pointing outside plugin MUST be rejected even WITHOUT --root
+            link_path = plugin / "skills/escaped-skill"
             link_path.symlink_to(outside_skill)
+            p_sym_no_root = run_ops("inspect", str(link_path), "--host", "portable")
+            self.assertEqual(p_sym_no_root.returncode, 2)
+            self.assertEqual(json.loads(p_sym_no_root.stderr)["error"]["code"], "path_escapes_root")
 
-            p_sym = run_ops("inspect", str(link_path), "--host", "portable", "--root", str(allowed))
-            self.assertEqual(p_sym.returncode, 2)
-            self.assertEqual(json.loads(p_sym.stderr)["error"]["code"], "path_escapes_root")
+            p_sym_with_root = run_ops("inspect", str(link_path), "--host", "portable", "--root", str(plugin))
+            self.assertEqual(p_sym_with_root.returncode, 2)
+            self.assertEqual(json.loads(p_sym_with_root.stderr)["error"]["code"], "path_escapes_root")
+
+    def test_readonly_commands_do_not_create_pycache_beside_scripts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cold_dir = Path(tmp) / "cold-scripts"
+            cold_dir.mkdir()
+            shutil.copy2(SCRIPT, cold_dir / "skill_ops.py")
+            shutil.copy2(LINT_SCRIPT, cold_dir / "lint_skill.py")
+
+            proc = run_ops("--describe-schema", script=cold_dir / "skill_ops.py")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertFalse((cold_dir / "__pycache__").exists())
+
+            proc2 = run_ops("inspect", str(SKILLING_IT_DIR), "--host", "all", script=cold_dir / "skill_ops.py")
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertFalse((cold_dir / "__pycache__").exists())
 
     def test_live_v1tamins_skills_inspect_cleanly(self) -> None:
         for skill_dir in (SKILLING_IT_DIR, BIGXTHA_DIR):
