@@ -145,6 +145,7 @@ These rules govern the next turn once the user authorizes execution:
   - **Partial failure or premise invalidation:** Halt dependent downstream steps, leave completed diffs and worktrees intact, and report a compact per-item delta (`done`, `blocked/failed`, `not started` plus any dirty/worktree paths) with the recovery move.
   - **Clean stop:** Report concise outcomes, verification evidence, and the reached gate so the user can act immediately without an extra empty checkpoint.
 - **Fresh-session spawning:**
+  - If the user's confirmation overrides the target project or workspace mode (for example `"spawn in <project>"` or `"go, use shared"`), re-check the overridden target checkout's live git status and update target-specific brief pointers before spawning; pause to confirm if the override exposes a dirty checkout, concurrent writer, or scope mismatch.
   - If the user chose `"both"` (last-mile close-out + spawn), finish and verify the local close-out before spawning.
   - On success, return the session handle/link, target project and model, workspace path or branch, and current-thread status.
   - On failure, report the exact error and preserve the ready-to-paste brief — never silently downgrade `worktree` to `shared` and never execute the cold task inside the current thread.
