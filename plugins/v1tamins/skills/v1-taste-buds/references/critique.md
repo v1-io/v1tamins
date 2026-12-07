@@ -23,9 +23,12 @@ project's own system produces advice the project cannot use.
    pattern.
 4. **The floor.** Each line of the floor in the skill: states, sizes,
    contrast, keyboard, motion, type, copy, semantics.
-5. **Undecided looks.** Read [defaults.md](defaults.md). Note an entry only
-   when neither the brief nor the system explains it.
-6. **Copy.** Labels that name the action, consistent names, errors that help.
+5. **Unmotivated elements.** For each element and visible string, say what it
+   tells the viewer or lets them do. Note the ones with no answer. Then read
+   [defaults.md](defaults.md). Note an entry only when neither the brief nor
+   the system explains it.
+6. **Copy.** Labels that name the action, consistent names, errors that help,
+   and no text that repeats the brief, the build, or what the screen shows.
 
 ## 3. Report only what you can point to
 
