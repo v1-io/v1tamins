@@ -163,7 +163,9 @@ everything around it quiet. Then build, to the floor.
 Every result meets these, whatever its look:
 
 - **States:** each interactive element has hover, focus, active, and disabled
-  states. Each data region has loading, empty, and error states.
+  states. Each data region has loading, empty, and error states. Show a
+  status only when it is unusual or changing, and animate it only while a
+  process runs.
 - **Sizes:** the layout holds from 320 px wide to a large desktop, with no
   sideways scroll and no clipped or overflowing text.
 - **Contrast:** body text at 4.5:1 or better, large text and interface icons
@@ -171,14 +173,22 @@ Every result meets these, whatever its look:
 - **Keyboard:** every control is reachable in a sensible order and shows a
   visible focus ring.
 - **Motion:** motion answers the viewer's action or marks one moment, and it
-  turns off under the reduced-motion setting.
+  turns off under the reduced-motion setting. Scrolling moves the page at the
+  viewer's speed: no scroll hijacking, and no parallax unless the motion is
+  the content.
 - **Type:** body lines of 45 to 80 characters, clear size steps between
   levels, two type families at most.
 - **Copy:** a button names its action ("Save changes"). An action keeps one
   name through the whole flow. An error says what happened and how to fix it.
-  An empty state says what to do next.
+  An empty state says what to do next. Copy serves the viewer's task: it
+  never repeats the brief, describes how the thing was built, restates what
+  the screen already shows, or turns a data field name into a label. Keep a
+  fact about how the product works only when the viewer needs it to trust or
+  act ("Files stay on your device"). A hint does not repeat its button, and a
+  disabled button keeps its action name.
 - **Semantics:** real headings, labels, buttons, and image descriptions.
-- **Tokens:** components take colour, spacing, and radius from tokens.
+- **Tokens:** components take colour, spacing, and radius from tokens, and
+  icons from one icon set.
 
 ## 5. Look at it
 
@@ -191,12 +201,17 @@ For whole pages, inspect the first screen and scroll through the later
 sections at normal viewport height on narrow and wide screens. Check that
 sticky UI leaves content visible and the visual hierarchy holds as you scroll.
 Check that each image keeps its subject visible and overlaid text legible at
-the intended crops.
+the intended crops. On a Do surface, complete the primary task in the rendered UI:
+click through it, enter data, and reach the empty and error states.
 
 Check in this order: the brief (required content present, main action or
-takeaway findable in seconds), the plan (tokens and layout as committed), then
-each floor line. Report a problem only when you can point to the element and
-say what you observe.
+takeaway findable in seconds), the plan (tokens and layout as committed), each
+floor line, then every element and visible string. For each one, say what it
+tells the viewer or lets them do. Delete what has no answer unless the brief or
+the project's look explains it, then compare what remains with
+[defaults.md](references/defaults.md). Run this last check on every change,
+including a single section, control, or state. Report a problem only when you
+can point to the element and say what you observe.
 
 Fix one kind of problem per round, render again, and look again, because a fix
 in one place moves things elsewhere. Stop after three rounds and report what
@@ -220,7 +235,8 @@ person approves.
   tasting pick is recorded.
 - The rendered result was viewed at its shipping sizes, or the report says it
   is visually unverified.
-- Every floor line was checked, with each failure fixed or listed.
+- Every floor line was checked, with each failure fixed or listed, and every
+  element and visible string has a stated purpose.
 - After a pick, the other variants and the switcher are gone. Before a pick,
   they are clearly marked as awaiting one.
 - The report says what was built, what was checked and how, what remains, and

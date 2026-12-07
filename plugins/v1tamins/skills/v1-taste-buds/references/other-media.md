@@ -11,7 +11,8 @@ exists", "a tasting", "the floor", and "shipping size" mean for each medium.
   Never the whole deck.
 - **Floor:** one idea per slide, and the title states that idea as a sentence.
   Body text at 24 px or larger on a 1920 by 1080 slide. About 40 words at most
-  outside the notes. One grid and one alignment across the deck. Contrast as in
+  outside the notes. One grid and one alignment across the deck. Separate
+  content with space and type before you add boxes or borders. Contrast as in
   the main floor.
 - **Shipping size:** full screen, and also the thumbnail strip, where the
   sequence has to make sense at a glance.
