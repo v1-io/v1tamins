@@ -1,8 +1,11 @@
 interface:
   display_name: "What Next"
-  short_description: "Verify live state and recommend the highest-leverage next move in the thread or project."
+  short_description: "Verify live state and recommend the next move, batched run, or cold-handoff brief."
   default_prompt: "Use $v1-what-next to tell me what we should work on next."
 
 policy:
   allow_implicit_invocation: true
-  invocation_posture: implicit
+  invocation_posture: selective_implicit
+  side_effects:
+    - peer_launch
+    - external_write
