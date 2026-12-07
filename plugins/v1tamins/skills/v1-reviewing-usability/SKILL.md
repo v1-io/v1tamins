@@ -17,11 +17,14 @@ This is a review-only skill: follow the shared [review skeleton](references/revi
 
 For a product surface, prototype, screenshot, app flow, form, dashboard interaction, admin tool, or physical/digital control:
 
-1. Identify the user's concrete goal and starting context.
-2. Inspect the actual rendered or visible surface when available; do not review only source code, alt text, or requirements if the interaction can be viewed.
-3. Walk the action cycle: goal, plan, specify, perform, perceive, interpret, and compare.
-4. Check discoverability, signifiers, mappings, feedback, constraints, conceptual model, and error recovery.
-5. Return findings first, ordered by severity, with concrete fixes and validation checks.
+1. Identify the users, their concrete goal, and their starting context.
+2. List the paths the review covers, each to its true end state.
+3. Open the actual rendered or visible surface and operate it along each path; do not review only source code, alt text, or requirements if the interaction can be used.
+4. Walk the action cycle: goal, plan, specify, perform, perceive, interpret, and compare.
+5. Check discoverability, signifiers, mappings, feedback, constraints, conceptual model, and error recovery.
+6. Return findings first, ordered by severity, with concrete fixes and validation checks.
+
+When the agent that built the surface hands you the review, use the [fresh-eyes walk-through](#fresh-eyes-walk-through).
 
 ## What To Review
 
@@ -49,27 +52,52 @@ Extract or infer:
 | Stakes | What happens if the user gets it wrong, gives up, or misunderstands state? |
 | Success | How should the user know they are done? |
 
+Take the users from the project's own documents, such as `STRATEGY.md`, `PRODUCT.md`, or persona files. When none exist, infer the users and say so. Consider both a first-time user and one who does the task often.
+
 If the task is unclear, mark that as a finding before discussing layout, copy, or style.
 
-### 2. Action-Cycle Walkthrough
+### 2. Map The Paths
 
-Walk the interaction from the user's point of view using the shared [interaction review taxonomy](references/interaction-review-taxonomy.md). Use its action-cycle stages to find gulfs of execution and evaluation.
+Before you walk, list each path the review covers: where the user arrives, each action, each branch (validation error, empty, no permission, failure), and the true end state. Scale the list to the change; a small change gets one short list.
 
-### 3. Discoverability Pass
+### 3. Action-Cycle Walkthrough
+
+Walk each path from the user's point of view using the shared [interaction review taxonomy](references/interaction-review-taxonomy.md). Use its action-cycle stages to find gulfs of execution and evaluation.
+
+Operate the surface when you can open it: click, type, and submit. Follow each path to its true end state, not to the first sign of success: the user lands in the right place with the right item in view, and saved data shows everywhere it should. Never send real email, payments, or messages to real people; mark that step "needs a person" and continue.
+
+For a task the user does often, do it three times in a row. On the second and third run, record each wait, extra step, reset filter or scroll position, and default that must be changed again.
+
+### 4. Discoverability Pass
 
 Use the taxonomy's discoverability mechanisms to name the exact failure: affordance, signifier, mapping, feedback, constraint, conceptual model, or knowledge-in-the-world gap.
 
 Do not stop at "the button should be clearer." Explain why the user would mispredict the outcome.
 
-### 4. Error-Design Pass
+### 5. Error-Design Pass
 
 Treat user mistakes as design evidence before treating them as user failure. Use the taxonomy's error modes and fix priority to separate slips, mistakes, mode errors, memory burdens, irreversible actions, automation surprises, and extreme-input failures.
 
-### 5. Redesign Recommendations
+### 6. Redesign Recommendations
 
 For each actionable issue, propose the smallest change that fixes the user-task failure.
 
 Avoid generic advice such as "make it intuitive" or "improve UX." Tie every fix to the user's goal, predicted action, observed confusion, or failure mode.
+
+## Fresh-Eyes Walk-Through
+
+Use this mode when the agent that built the surface hands the review to you. That agent knows its brief, so it cannot see where the screen depends on that knowledge.
+
+The caller sends only:
+
+- how to open the surface: a URL, a route, or a command;
+- who the user is and what they already know;
+- the user's goal;
+- the paths the change touched, by entry point.
+
+The caller sends nothing about the brief, the build, or the code. Run the workflow above with only the screen and that goal. Also record each point where you needed knowledge the screen did not give, each moment you hesitated, and each piece of text you would skip. Read the code or the brief only after the walk-through, to explain a finding. If you saw either before the walk-through, say that the walk was not done with fresh eyes.
+
+The review stays review-only; the caller makes the fixes.
 
 ## Output Format
 
@@ -81,6 +109,8 @@ Use the Output Format in the [review skeleton](references/review-skeleton.md). T
 | Stage | User Expectation | Surface Signal | Risk |
 | --- | --- | --- | --- |
 ```
+
+When the review covers more than one user, name the user each finding affects. List each step marked "needs a person" under **Data Gaps**.
 
 Severity tiers follow the skeleton; in this skill:
 
@@ -102,6 +132,7 @@ Before finalizing, ask:
 - What failure would be blamed on the user even though the interface invited it?
 - What cues could be moved from memory into the world?
 - Did the review inspect the rendered interaction, not just implementation or requirements?
+- Did each path reach its true end state, including the error, empty, and no-permission branches?
 
 ## Chaining
 

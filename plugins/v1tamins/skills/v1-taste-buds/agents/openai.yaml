@@ -9,3 +9,4 @@ policy:
   side_effects:
     - browser_capture
     - external_write
+    - peer_launch
