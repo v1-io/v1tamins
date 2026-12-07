@@ -36,7 +36,8 @@ Do not stop at "make it clearer." Name which mechanism failed and why the user w
 - **Memory burden:** the user must remember invisible IDs, prior choices, field meanings, keyboard shortcuts, or cross-screen state.
 - **Irreversible action:** destructive or costly actions lack confirmation, preview, undo, delay, or recovery.
 - **Automation surprise:** the system acts on the user's behalf without showing intent, limits, or handoff points.
-- **Extreme input:** forms accept nonsensical values without range checks, units, preview, or plausibility warnings.
+- **Extreme input:** forms accept nonsensical values without range checks, units, preview, or plausibility warnings, or long text and unusual characters break the layout or the saved data.
+- **Re-entry:** a double submit, the back button, a refresh in the middle of a flow, or an old tab leaves duplicate, lost, or stale state.
 
 Treat mistakes as design evidence before treating them as user failure.
 

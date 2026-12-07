@@ -201,8 +201,16 @@ For whole pages, inspect the first screen and scroll through the later
 sections at normal viewport height on narrow and wide screens. Check that
 sticky UI leaves content visible and the visual hierarchy holds as you scroll.
 Check that each image keeps its subject visible and overlaid text legible at
-the intended crops. On a Do surface, complete the primary task in the rendered UI:
-click through it, enter data, and reach the empty and error states.
+the intended crops.
+
+When the change adds a screen or a flow and a browser is available, hand the
+walk-through to a fresh subagent running `v1-reviewing-usability` in its
+fresh-eyes mode. Send only the handoff that mode lists, never the brief or the
+code, and fix what it finds in the rounds below. When the host has no
+subagents, walk the paths yourself and report that the walk-through was not
+done with fresh eyes. For a smaller change on a Do surface, complete the
+primary task in the rendered UI yourself: click through it, enter data, and
+reach the empty and error states.
 
 Check in this order: the brief (required content present, main action or
 takeaway findable in seconds), the plan (tokens and layout as committed), each
@@ -240,4 +248,5 @@ person approves.
 - After a pick, the other variants and the switcher are gone. Before a pick,
   they are clearly marked as awaiting one.
 - The report says what was built, what was checked and how, what remains, and
-  which assumptions were made.
+  which assumptions were made. For a new screen or flow, it ends with two or
+  three concrete tasks for the person to try themselves.
