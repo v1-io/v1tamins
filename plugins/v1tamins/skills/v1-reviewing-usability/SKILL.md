@@ -104,13 +104,16 @@ The review stays review-only; the caller makes the fixes.
 Use the Output Format in the [review skeleton](references/review-skeleton.md). This skill adds one section after **What Works**:
 
 ```markdown
-## Action-Cycle Map
+## Paths And Action-Cycle Map
+
+| Path | Entry Point | End State Reached? | Branches Walked |
+| --- | --- | --- | --- |
 
 | Stage | User Expectation | Surface Signal | Risk |
 | --- | --- | --- | --- |
 ```
 
-When the review covers more than one user, name the user each finding affects. List each step marked "needs a person" under **Data Gaps**.
+List every path from step 2, including any you could not walk, and say why in **Data Gaps**. When the review covers more than one user, name the user each finding affects. List each step marked "needs a person" under **Data Gaps**.
 
 Severity tiers follow the skeleton; in this skill:
 
