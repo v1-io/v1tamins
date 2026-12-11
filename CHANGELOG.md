@@ -1,5 +1,11 @@
 # v1tamins
 
+## 0.26.0
+
+### Minor Changes
+
+- 8ffd1cc: v1-catch-up: each decision now explains itself and shows the options side by side; the 150-word target no longer cuts the context a decision needs.
+
 ## 0.25.0
 
 ### Minor Changes
