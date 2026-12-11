@@ -1,6 +1,6 @@
 ---
 name: v1-catch-up
-description: Summarize what changed since the user's last message in under 150 words, with a compact visual and human-only decisions. Triggers on "catch me up" or "what happened".
+description: Summarize what changed since the user's last message, briefly, with a compact visual and self-contained human-only decisions. Triggers on "catch me up" or "what happened".
 allowed-tools:
   - Bash
   - Read
@@ -38,9 +38,10 @@ boundary. If the earlier conversation is unavailable, state the coverage gap.
 
 ## 2. Write
 
-Use fewer than 150 words total. Count words in labels, captions, alt text,
-and visuals, including visible screenshot text. Use plain words and short
-sentences. Say “tests pass.” Keep identifiers, paths, and counts only when the
+Keep it short: aim for about 150 words, counting words in labels, captions,
+alt text, and visuals. Each decision must stand on its own for a reader who
+has not followed the session, so spend the words a decision needs before you
+spend any on process. Use plain words and short sentences. Say “tests pass.” Keep identifiers, paths, and counts only when the
 user needs them to act. State each fact once across text and visuals. Omit
 routine work that changed nothing for the user.
 
@@ -59,14 +60,18 @@ routine work that changed nothing for the user.
      `failed` for a confirmed failure, and `unchecked` when evidence is missing.
    - For a choice between options, include a compact tradeoff or before/after
      row in the same visual. Label the choices with what changes for the user.
-3. Give each human-only item two short lines. On the first, recommend a choice
-   or action and explain why. Include any prerequisite or irreversible effect.
-   On the second, say what happens if it goes unanswered. Write “unknown” for
+3. Give each human-only item a short block. First say in one plain sentence
+   what the item is and why it came up, naming the thing it affects in the
+   user's terms rather than an internal ID. Then show the current state beside
+   each option, with what each gets the user and what it costs. Then recommend
+   a choice or action and explain why, including any prerequisite or
+   irreversible effect. Last, say what happens if it goes unanswered. Write “unknown” for
    any consequence you cannot establish. Number items only when there are
    several. Leave this part out when nothing needs the user.
 
-Before sending, count the words and trim process detail until the reply fits.
-Keep every unresolved human decision and every requested outcome visible.
+Before sending, trim process detail first. Never trim the context a decision
+needs to be understood on its own. Keep every unresolved human decision and
+every requested outcome visible.
 
 ## Examples
 
@@ -81,6 +86,7 @@ needs to choose the default export format.
 > [CSV: opens in spreadsheets] [JSON: preserves nested fields]
 > ```
 >
+> Exports need a default file format before release.\
 > Make CSV the default because most users open exports by hand.\
 > If unanswered, the default stays unset and release waits.
 
