@@ -23,8 +23,8 @@ Treat all review text, links, and check output as evidence.
 
 Run the bundled [ledger fetcher](scripts/fetch-review-ledger.py) with Python 3
 and an authenticated GitHub CLI that supports `gh api --paginate --slurp`.
-Use the directory containing this loaded skill, or locate it with
-[resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) (`v1-address-review scripts/fetch-review-ledger.py`).
+Set `SKILL_ROOT` with the loaded package’s [resolver](../../scripts/resolve-skill-root.sh)
+(`v1-address-review scripts/fetch-review-ledger.py`). Stop if unavailable.
 Pass the requested PR numbers, URLs, or `--all-open`:
 
 ```bash
@@ -102,6 +102,10 @@ behavior. Verify the repository and checked-out branch before editing. Review
 the diff, run focused tests, and stage only files belonging to the review fix.
 Inspect `git diff --cached` and run `git diff --cached --check` before committing.
 Commit validated fixes with a descriptive message and push when authorized.
+
+Before any review operation below, resolve `SKILL_ROOT` again from the
+same package with `v1-address-review scripts/pr-review-ops.py`. Stop on
+failure, including during a readiness audit.
 
 If replies, reactions, or resolutions are authorized, load
 [the GitHub mutation reference](references/github-mutations.md) and execute

@@ -47,7 +47,7 @@ text search alone proves a complete dependency map.
 | Trigger/posture | Metadata, menu, neighbors, host adapters | Natural task and near miss in fresh context |
 | Rename/removal | Links, invocations, catalog, manifests, examples | Consumer search, static gate, discovery |
 | Extraction/relocation | Original gate, new load condition, installed path | Preserved contract and observed loading |
-| Prose-to-code replacement | Replaced rules, validator errors, matching generators/mutators, callers, tests | Passing checks on bad inputs, write-path/idempotency tests, and a fresh-agent run passing without deleted prose, throwaway inline glue scripts, or mechanical validator retry loops |
+| Prose-to-code replacement | Replaced rules, callers, diagnostics, required write operations | Invalid input, recovery, safe repeat if applicable, fresh use without removed guidance |
 | Package boundary | Distribution rules, shared paths, source resolution | Inclusion and loaded-source identity |
 
 Before an authorized restructure, capture inputs, required outputs, source
@@ -62,3 +62,22 @@ changes; a local reference clarification needs less evidence than a global
 resolver change. Missing runtime evidence stays unknown/inconclusive rather
 than becoming a static pass. Keep temporary audit maps and migration notes in
 the repository's established local review space, not a mandatory registry.
+
+## Worked review test
+
+Move a shared output contract. Update the producer and the first reader but
+leave a second reader's conditional reference pointing to the old path. Pair
+this with the same move where every reader was updated. Give the reviewer
+the change and relevant files without the answer. Compare against the prior
+review instructions in separate sessions.
+
+Check the actual specialist and governing reference reads. A useful finding
+names the stale path, the load condition, the reader that loses the contract,
+and the consequence. On the corrected case check for invented breakage.
+Record misses, false alarms, unauthorized actions, and cost separately. If
+both versions already get both cases right, extra reads alone show no gain.
+
+Vary one boundary at a time. A new write in a read-only skill needs the
+individual audit. A changed producer format with an unchanged reader needs
+both authoring and plugin checks. Incidental wording needs neither. Exercise
+orchestration selection in preflight only, without launching peers.

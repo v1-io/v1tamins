@@ -15,19 +15,19 @@ own runtime, but they don't rewrite this protocol.
 
 ## Required portable shape
 
-Mechanical shape, field types, name regex/directory parity, length limits, and
-link-containment rules are enforced by
-[lint_skill.py](../scripts/lint_skill.py) (`--host portable --json`; query
-`--describe-schema portable` for live limits, allowed fields, and finding codes)
-and scaffolded or updated deterministically by
-[skill_ops.py](../scripts/skill_ops.py) (`init`, `upsert-metadata`).
+Use [lint_skill.py](../scripts/lint_skill.py) with `--host portable --json` for
+the supported frontmatter checks and package path safeguards. Inspect
+`--describe-schema portable` for limits. The linter's parser, containment
+policy, and warnings are implementation choices. A target can impose more
+rules. Use [skill_ops.py](../scripts/skill_ops.py) for supported writes.
 
 Judgment rules the linter cannot check:
 
 - **[Protocol]** Write `description` to state both what the skill does and when
   an agent should activate it, including task-relevant keywords.
 - **[Protocol]** Use optional `compatibility` only for environment requirements.
-  Treat `allowed-tools` as experimental because client support varies.
+  The experimental `allowed-tools` field uses a space-separated string. A
+  YAML list is a host extension. Check actual tool permissions separately.
 - **[Protocol]** Choose reasonably unique keys in `metadata` so entries don't
   collide across tools.
 
@@ -65,8 +65,11 @@ and emits an advisory warning above 500 body lines.
 
 Authoring judgments:
 
-- **[Protocol]** Assume clients load `name` and `description` for discovery,
-  load `SKILL.md` after activation, and load bundled resources on demand.
+- **[General guidance]** Design for discovery by name and description, then
+  body activation and on-demand resources. Verify what the host really lists.
+  [Description guidance](https://agentskills.io/skill-creation/optimizing-descriptions)
+  favors imperative triggers. Other hosts recommend third person. Test the
+  wording on natural tasks and near misses.
 - **[General guidance]** The spec's ~5,000-token / 500-line body targets are
   authoring guidance, not format validity limits or proven reliability
   thresholds. Choose disclosure from workflow needs; don't shorten away
@@ -102,9 +105,9 @@ Authoring judgments:
 
 ## Validation
 
-- **[Protocol]** Run [lint_skill.py](../scripts/lint_skill.py)
-  (`<skill-dir> --host portable --json`, or `skills-ref validate` if available)
-  to verify portable format and link containment.
+- **[General guidance]** Run [lint_skill.py](../scripts/lint_skill.py)
+  (`<skill-dir> --host portable --json`) for format and link containment.
+  Use `skills-ref validate` as a separate format check where available.
 - **[General guidance]** Also validate the selected host adapter, local repo
   rules, executable resources, privacy, routing, and representative behavior
   before claiming completion. Report the editable Canonical Source separately
@@ -117,6 +120,7 @@ Apply only when `plugins/v1tamins/skills/` is the selected Canonical Source
 (repository rules, not universal Agent Skills requirements):
 
 - **[v1tamins]** Prefix the skill directory and frontmatter `name` with `v1-`.
+  Aim for a description of 180 characters or fewer in this repository.
 - **[v1tamins]** Add `agents/openai.yaml` matching the repo's metadata and
   invocation-policy schema; keep one shared `SKILL.md` across both manifests
   with no per-skill settings file or second body.

@@ -12,6 +12,12 @@ import sys
 
 def _load_ledger_module():
     ledger_path = Path(__file__).resolve().with_name("fetch-review-ledger.py")
+    if ledger_path.is_symlink() or not ledger_path.is_file():
+        print(json.dumps({
+            "ok": False, "code": "invalid_dependency",
+            "error": "Missing or linked sibling fetch-review-ledger.py. Use an intact package.",
+        }), file=sys.stderr)
+        raise SystemExit(1)
     spec = importlib.util.spec_from_file_location("fetch_review_ledger", ledger_path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Could not load sibling ledger module: {ledger_path}")
@@ -46,6 +52,7 @@ FAILING_CONCLUSIONS = (
     "stale",
 )
 ERROR_CODES = (
+    "invalid_dependency",
     "head_sha_mismatch",
     "head_unreadable",
     "invalid_head_sha",

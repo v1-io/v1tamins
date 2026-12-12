@@ -31,7 +31,7 @@ import tempfile
 from typing import Any, Callable, Iterator
 
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "2.0"
 EXIT_OK = 0
 EXIT_VALIDATION_OR_CONFLICT = 1
 EXIT_USAGE_OR_ROOT_ERROR = 2
@@ -82,6 +82,7 @@ ERROR_CODES = {
     "path_not_found": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Required skill directory or root path does not exist."},
     "path_not_directory": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Target path is not a directory."},
     "non_regular_file": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Target file is not a regular file."},
+    "invalid_dependency": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Missing or linked sibling lint_skill.py."},
     "io_error": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "File read, lock, or atomic write failed."},
     "target_already_exists": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "init refuses to overwrite an existing skill file."},
     "conflict_digest_mismatch": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "On-disk SHA-256 digest does not match expected_digests (optimistic concurrency conflict)."},
@@ -107,6 +108,13 @@ _YAML_LEADING_INDICATOR = frozenset("#-?:,*&!|>'\"%@`[]{}")
 def _load_lint_module():
     """Load sibling lint_skill.py without writing __pycache__ bytecode on cold runs."""
     lint_path = Path(__file__).resolve().with_name("lint_skill.py")
+    if lint_path.is_symlink() or not lint_path.is_file():
+        print(json.dumps({"ok": False, "error": {
+            "code": "invalid_dependency", "path": str(lint_path),
+            "message": "Missing or linked sibling lint_skill.py.",
+            "action": "Use an intact copy of the selected package.",
+        }}), file=sys.stderr)
+        raise SystemExit(EXIT_USAGE_OR_ROOT_ERROR)
     prev_dont_write = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
@@ -121,6 +129,7 @@ def _load_lint_module():
 
 
 lint_mod = _load_lint_module()
+DIGEST_PATHS = ("SKILL.md", lint_mod.OPENAI_METADATA_RELPATH)
 
 
 class OpsError(Exception):
@@ -191,13 +200,15 @@ def describe_schema() -> dict[str, Any]:
             "optimistic_concurrency": {
                 "field": "expected_digests",
                 "applies_to": ["upsert-metadata"],
+                "required_keys": list(DIGEST_PATHS),
+                "nullable_keys": [lint_mod.OPENAI_METADATA_RELPATH],
                 "hash_algorithm": "sha256_raw_bytes",
                 "serialized_lock": "per_skill_flock",
                 "description": (
-                    "Optional mapping of relative file paths ('SKILL.md', 'agents/openai.yaml') to "
-                    "expected raw-byte SHA-256 hex digests (or null to require absence). Rechecked "
-                    "under a per-skill advisory lock; fails closed with 'conflict_digest_mismatch' "
-                    "if on-disk bytes drifted."
+                    "For dry run and apply, copy the complete 'digests' object from inspect. "
+                    "Each value is a 64-character lowercase SHA-256 hex digest of the raw file "
+                    "bytes, with null for an absent adapter. Both files are checked under the "
+                    "skill lock. Drift fails with 'conflict_digest_mismatch'."
                 ),
             },
             "dry_run": {
@@ -212,6 +223,7 @@ def describe_schema() -> dict[str, Any]:
                 "description": "No-op updates return ok=true with changed_paths=[] and current raw-byte digests.",
             },
             "atomic_writes": True,
+            "atomic_write_scope": "per file, with rollback on handled errors, no multi-file transaction",
             "no_overwrite_init": True,
             "pre_commit_full_lint": True,
             "preserve_skill_body_bytes_on_upsert": True,
@@ -224,11 +236,13 @@ def describe_schema() -> dict[str, Any]:
                 "allowed_keys": sorted(INIT_ALLOWED_KEYS),
                 "notes": (
                     "'name' defaults to the target directory basename and must match it. "
-                    "When --host is 'openai' or 'all' (or 'openai' is supplied), agents/openai.yaml "
-                    "must provide interface.{display_name, short_description, default_prompt}."
+                    "The default OpenAI adapter uses v1tamins invocation_posture and requires "
+                    "interface.{display_name, short_description, default_prompt}. Supply a host-only "
+                    "policy to opt out of project fields or use --host portable for no adapter."
                 ),
             },
             "upsert-metadata": {
+                "required": ["expected_digests"],
                 "allowed_keys": sorted(UPSERT_ALLOWED_KEYS),
                 "notes": (
                     "Merges provided frontmatter and openai keys into existing files, preserves "
@@ -1711,13 +1725,24 @@ def cmd_upsert_metadata(
         _validate_openai_patch_types(openai_patch, openai_path)
 
     expected_digests = payload.get("expected_digests")
-    if expected_digests is not None and not isinstance(expected_digests, dict):
+    digest_action = "Run 'skill_ops.py inspect <skill-dir>' and pass its complete 'digests' object as 'expected_digests'."
+    if not isinstance(expected_digests, dict) or expected_digests.keys() != set(DIGEST_PATHS):
         raise OpsError(
             "invalid_payload",
             str(skill_dir),
-            "'expected_digests' must be a JSON object mapping relative paths to SHA-256 hex strings or null.",
-            "Run 'skill_ops.py inspect <skill-dir>' to capture current digests.",
+            f"'expected_digests' must contain exactly these keys: {', '.join(DIGEST_PATHS)}.",
+            digest_action,
         )
+    for rel_key, value in expected_digests.items():
+        if rel_key == lint_mod.OPENAI_METADATA_RELPATH and value is None:
+            continue
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise OpsError(
+                "invalid_payload",
+                str(skill_dir),
+                f"Expected a lowercase SHA-256 hex digest for {rel_key!r}. Only an absent adapter uses null.",
+                digest_action,
+            )
 
     with _skill_lock(skill_dir):
         _check_regular_contained(skill_md_path, allowed_root, allow_missing=False)
@@ -1734,35 +1759,20 @@ def cmd_upsert_metadata(
         )
 
         # Optimistic concurrency check under lock against exact raw-byte digests
-        if expected_digests is not None:
-            current_map = {
-                "SKILL.md": orig_skill_digest,
-                lint_mod.OPENAI_METADATA_RELPATH: orig_openai_digest,
-            }
-            for rel_key, expected_val in expected_digests.items():
-                if rel_key not in current_map:
-                    raise OpsError(
-                        "invalid_payload",
-                        str(skill_dir),
-                        f"Unsupported key in expected_digests: {rel_key!r}.",
-                        f"Allowed keys: {', '.join(current_map.keys())}.",
-                    )
-                if expected_val is not None and not isinstance(expected_val, str):
-                    raise OpsError(
-                        "invalid_payload",
-                        str(skill_dir),
-                        f"expected_digests[{rel_key!r}] must be a SHA-256 string or null.",
-                        "Run 'skill_ops.py inspect <skill-dir>' to capture current digests.",
-                    )
-                actual_val = current_map[rel_key]
-                if actual_val != expected_val:
-                    raise OpsError(
-                        "conflict_digest_mismatch",
-                        str(skill_dir / rel_key),
-                        f"Digest mismatch for '{rel_key}': expected {expected_val!r}, found {actual_val!r}.",
-                        "Re-read the Canonical Source with 'inspect', reconcile changes, and retry with fresh expected_digests.",
-                        details={"file": rel_key, "expected": expected_val, "actual": actual_val},
-                    )
+        current_map = {
+            "SKILL.md": orig_skill_digest,
+            lint_mod.OPENAI_METADATA_RELPATH: orig_openai_digest,
+        }
+        for rel_key, actual_val in current_map.items():
+            expected_val = expected_digests[rel_key]
+            if actual_val != expected_val:
+                raise OpsError(
+                    "conflict_digest_mismatch",
+                    str(skill_dir / rel_key),
+                    f"Digest mismatch for '{rel_key}': expected {expected_val!r}, found {actual_val!r}.",
+                    "Re-read the Canonical Source with 'inspect', reconcile changes, and retry with fresh expected_digests.",
+                    details={"file": rel_key, "expected": expected_val, "actual": actual_val},
+                )
 
         fm_text, orig_body_bytes, fm_start, skill_nl = _split_frontmatter_bytes(orig_skill_bytes)
         if fm_text is None:
@@ -2007,9 +2017,10 @@ def _build_parser() -> _JsonArgumentParser:
     for name, help_text, needs_request, supports_dry_run in (
         ("inspect", "Read skill frontmatter, agents/openai.yaml, raw-byte SHA-256 digests, and lint status.", False, False),
         ("init", "Scaffold a new skill directory with validated SKILL.md and optional agents/openai.yaml.", True, True),
-        ("upsert-metadata", "Update SKILL.md frontmatter and/or agents/openai.yaml while preserving body bytes.", True, True),
+        ("upsert-metadata", "Update metadata while preserving body bytes. Pass inspect's complete 'digests' "
+         "as 'expected_digests', including null for absent agents/openai.yaml, even with --dry-run.", True, True),
     ):
-        sp = sub.add_parser(name, help=help_text)
+        sp = sub.add_parser(name, help=help_text, description=help_text)
         sp.add_argument("skill_dir", help="Target skill directory path.")
         if needs_request:
             sp.add_argument(

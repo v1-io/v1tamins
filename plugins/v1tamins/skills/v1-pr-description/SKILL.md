@@ -21,9 +21,8 @@ or one unambiguous local remote repository. Without an argument, resolve
 the current branch's PR.
 
 Run the bundled [generate.sh](generate.sh) with Bash from the matching checkout.
-Use the directory containing this loaded skill. If only the plugin root is
-known, use [resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) with
-`v1-pr-description generate.sh` to locate it. The helper requires Git, `gh`,
+Use [resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) from the
+loaded plugin with `v1-pr-description generate.sh`. Stop if unavailable. The helper requires Git, `gh`,
 and `jq`. It resolves the PR in its base repository, checks that a local
 remote maps to that host and repository, and compares local `HEAD` with
 the PR head SHA. It resolves the live base commit from the Git ref API,

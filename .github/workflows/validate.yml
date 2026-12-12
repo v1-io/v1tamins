@@ -34,6 +34,7 @@ jobs:
           python3 scripts/test-lint-skill.py
           python3 scripts/test-skill-ops.py
           python3 scripts/test-plugin-inventory.py
+          python3 scripts/test-resolve-skill-root.py
           python3 scripts/test-ocr-pdf.py
           bash scripts/test-peer-run.sh
           python3 scripts/test-artifact-converters.py

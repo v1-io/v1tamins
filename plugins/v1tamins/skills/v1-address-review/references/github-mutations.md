@@ -1,8 +1,10 @@
 # GitHub replies, resolutions, and reactions
 
 Load this reference when authorized to post a reply, resolve a review thread,
-or add a reaction. Run [pr-review-ops.py](../scripts/pr-review-ops.py) from the
-skill's `scripts/` directory (use `describe-schema` for the full JSON contract).
+or add a reaction. Resolve [pr-review-ops.py](../scripts/pr-review-ops.py)
+with the [loaded package's resolver](../../../scripts/resolve-skill-root.sh)
+using `v1-address-review scripts/pr-review-ops.py`. Set `SKILL_ROOT` to
+the returned directory or stop on failure. Use `describe-schema` for the contract.
 Use PR URLs, `headRefOid`, and comment or thread IDs from the ledger. For
 multiple PRs, verify that the selected handle and action were approved first.
 

@@ -1,40 +1,34 @@
 #!/usr/bin/env bash
-# Resolve the install root of a v1tamins skill by locating a marker file.
-# Usage: resolve-skill-root.sh <skill-name> <marker-relpath>
-# Prints the absolute skill directory on success; exits 1 on failure.
+# Use the resolver shipped with the selected package. Never search the target
+# repository, another installation or a version cache for a missing resource.
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
+if [[ $# -ne 2 || ! $1 =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ||
+      ! $2 =~ ^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*$ ||
+      $2 =~ (^|/)\.{1,2}(/|$) ]]; then
   echo "Usage: $0 <skill-name> <marker-relpath>" >&2
   exit 2
 fi
 
-skill_name="$1"
-marker="$2"
-repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+unavailable() {
+  echo "Missing or unsafe skill resource in the selected package: $1" >&2
+  exit 1
+}
 
-candidates=(
-  "$repo_root/plugins/v1tamins/skills/$skill_name"
-  "${CLAUDE_PLUGIN_ROOT:-}/skills/$skill_name"
-  "$HOME/.codex/skills/$skill_name"
-  "$HOME/.claude/skills/$skill_name"
-)
+resolver="${BASH_SOURCE[0]}"
+scripts="$(dirname -- "$resolver")"
+[[ ! -L "$resolver" && ! -L "$scripts" ]] || unavailable "$resolver"
+package="$(CDPATH= cd -P -- "$scripts/.." && pwd -P)"
+skill="$package/skills/$1"
+[[ ! -L "$package/skills" && ! -L "$skill" &&
+   ! -L "$skill/SKILL.md" && -f "$skill/SKILL.md" ]] || unavailable "$skill/SKILL.md"
 
-# Codex / Claude plugin caches (versioned installs)
-shopt -s nullglob
-for dir in \
-  "$HOME/.codex/plugins/cache/v1tamins/v1tamins"/*/skills/"$skill_name" \
-  "$HOME/.claude/plugins/cache"/*/v1tamins/*/skills/"$skill_name"; do
-  candidates+=("$dir")
+# Reject links at every component, including an intermediate scripts directory.
+IFS=/ read -r -a components <<< "$2"
+marker="$skill"
+for component in "${components[@]}"; do
+  marker="$marker/$component"
+  [[ ! -L "$marker" ]] || unavailable "$marker"
 done
-shopt -u nullglob
-
-for dir in "${candidates[@]}"; do
-  if [[ -f "$dir/$marker" && -f "$dir/SKILL.md" ]]; then
-    printf '%s\n' "$dir"
-    exit 0
-  fi
-done
-
-echo "ERROR: Could not find $skill_name marker $marker" >&2
-exit 1
+[[ -f "$marker" ]] || unavailable "$marker"
+printf '%s\n' "$skill"

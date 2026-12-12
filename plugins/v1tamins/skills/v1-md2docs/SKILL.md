@@ -30,26 +30,13 @@ Optional arguments after the file path:
    or create the default below. Run dependency checks, installation, and
    conversion with that same interpreter from the skill root:
 
-Run this shell block with Bash. If your tool defaults to zsh or another shell,
-select Bash first; cache glob handling depends on it.
+Use the [resolver](../../scripts/resolve-skill-root.sh) from the package that
+loaded this skill. Set `PLUGIN_ROOT` to its verified absolute root (two levels
+above the skill directory). Stop if that package or helper is unavailable.
 
 ```bash
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-RESOLVER=""
-for candidate in \
-  "$REPO_ROOT/plugins/v1tamins/scripts/resolve-skill-root.sh" \
-  "${CLAUDE_PLUGIN_ROOT:-}/scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/skills/v1-md2docs/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.codex/skills/v1-md2docs/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/plugins/cache"/*/v1tamins/*/scripts/resolve-skill-root.sh \
-  "$HOME/.codex/plugins/cache/v1tamins/v1tamins"/*/scripts/resolve-skill-root.sh; do
-  [ -x "$candidate" ] && RESOLVER="$candidate" && break
-done
-if [ -z "${RESOLVER:-}" ]; then
-  echo "ERROR: Could not find resolve-skill-root.sh" >&2
-  exit 1
-fi
-SKILL_ROOT="$("$RESOLVER" v1-md2docs scripts/md2docs.py)"
+SKILL_ROOT="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-md2docs scripts/md2docs.py)" || exit 1
 
 VENV_DIR="$REPO_ROOT/.venv/md2docs"
 # Set VENV_DIR to the existing project-local environment when reusing one.

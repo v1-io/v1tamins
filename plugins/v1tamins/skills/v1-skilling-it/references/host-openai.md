@@ -35,13 +35,27 @@ documentation before an upload, installation, publication, or workspace change.
 
 ## Codex metadata
 
-`agents/openai.yaml` structure (`interface` required strings, `policy` types,
-allowed `invocation_posture` values, and parity with `SKILL.md`'s
-`disable-model-invocation`) is enforced by
-[lint_skill.py](../scripts/lint_skill.py) (`--host openai --json`; query
-`--describe-schema openai` for live schema constants) and written
-deterministically by [skill_ops.py](../scripts/skill_ops.py) (`init` and
-`upsert-metadata`).
+[Codex skills](https://developers.openai.com/codex/skills) can use optional
+`agents/openai.yaml` UI and policy metadata. Setting
+`policy.allow_implicit_invocation: false` still permits explicit invocation.
+A crowded catalog can shorten descriptions and then omit entries. Check what
+the model actually saw before rewriting a trigger.
+
+**v1tamins convention.** The repository requires an adapter. Its
+`invocation_posture` and `side_effects` describe project policy. The
+[local linter](../scripts/lint_skill.py) checks the full UI trio when the
+project posture is present. The [metadata writer](../scripts/skill_ops.py)
+synchronizes that posture with the Claude control. A host-only policy can
+stand alone. Keep packaging and live checks separate.
+
+**Distribution.** For new plugins check the [OpenAI manifest rules](https://developers.openai.com/plugins/build/plugins).
+Root `plugin.json` can carry `extensions.com.openai`. That object replaces
+the entire OpenAI overlay. Existing `.codex-plugin/plugin.json` remains
+supported. Check which manifest supplies each setting before changing layout.
+For [public submission](https://developers.openai.com/plugins/deploy/submission-errors)
+the accepted skill policy keys are `products` and `allow_implicit_invocation`.
+Check the actual submission artifact independently. Preserve the owner's
+source policy and stop to resolve any conflict before submitting.
 
 Judgment rules:
 
@@ -78,7 +92,7 @@ Skills protocol extension. Apply this conflict classification:
 | Concise body, progressive disclosure, deliberate degrees of freedom | General guidance | Adopted | Apply across skills; aligns with protocol. |
 | Capture examples, plan resources, validate, iterate on real usage | General guidance | Adopted | Default sequence; skip a step only with a stated reason. |
 | Scripts for deterministic work, references for detail, assets for outputs | General guidance | Adopted | Create only resources required by concrete use cases. |
-| Directly discoverable resources, no duplicated material | Protocol | Adopted | Link every required resource from `SKILL.md` with a load condition. |
+| Directly discoverable resources, no duplicated material | General guidance | Adopted | Link every required resource from `SKILL.md` with a load condition. |
 | Generate `agents/openai.yaml` with OpenAI helpers | OpenAI | Host-scoped | Apply only when the OpenAI host or Canonical Source uses that schema. |
 | Default new skills to `$CODEX_HOME/skills` or `~/.codex/skills` | OpenAI | Superseded | Resolve Canonical Source ownership first; use Codex path only if chosen. |
 | Always use bundled `init_skill.py` and `quick_validate.py` | OpenAI | Host-scoped | Use only when present and matching the owner; else use native tooling (or bundled `skill_ops.py` and `lint_skill.py`). |
@@ -89,7 +103,7 @@ Skills protocol extension. Apply this conflict classification:
 
 ## OpenAI validation
 
-- **[Protocol]** Run [lint_skill.py](../scripts/lint_skill.py)
+- **[General guidance]** Run [lint_skill.py](../scripts/lint_skill.py)
   (`<skill-dir> --host openai --json`, or `--host all --json` for cross-host
   posture parity) to check `SKILL.md` and `agents/openai.yaml`.
 - **[OpenAI]** Separately verify invocation behavior, discovery, and the actual

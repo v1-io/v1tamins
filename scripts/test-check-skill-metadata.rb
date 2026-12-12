@@ -32,6 +32,7 @@ def write_skill(skills_dir, name, body)
 
     policy:
       allow_implicit_invocation: true
+      invocation_posture: implicit
   YAML
 end
 
@@ -99,6 +100,10 @@ policy_cases.each do |posture, implicit, disabled, effects, expected|
     skill = File.join(skills_dir, "v1-fixture", "SKILL.md")
     File.write(skill, File.read(skill).sub("name: v1-fixture", "name: v1-fixture\ndisable-model-invocation: #{disabled}"))
     File.write(File.join(skills_dir, "v1-fixture", "agents", "openai.yaml"), <<~YAML)
+      interface:
+        display_name: Fixture
+        short_description: Fixture skill
+        default_prompt: Use $v1-fixture.
       policy:
         invocation_posture: #{posture}
         allow_implicit_invocation: #{implicit}
@@ -108,6 +113,18 @@ policy_cases.each do |posture, implicit, disabled, effects, expected|
     if status.success? != expected
       failures << "policy #{[posture, implicit, disabled, effects].inspect}: #{output}"
     end
+  end
+end
+
+# Host-only metadata is valid elsewhere but incomplete for this distribution.
+Dir.mktmpdir do |skills_dir|
+  write_skill(skills_dir, "v1-menu", "`/v1-fixture`")
+  write_skill(skills_dir, "v1-fixture", "Fixture workflow.")
+  adapter = File.join(skills_dir, "v1-fixture", "agents", "openai.yaml")
+  File.write(adapter, "policy:\n  allow_implicit_invocation: true\n")
+  output, status = Open3.capture2e("ruby", CHECKER, skills_dir, skills_dir, "false")
+  if status.success? || !output.include?("policy.invocation_posture") || !output.include?("interface.display_name")
+    failures << "incomplete project metadata passed or lost diagnostics: #{output}"
   end
 end
 
