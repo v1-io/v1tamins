@@ -60,6 +60,7 @@ class TestPluginInventory(unittest.TestCase):
                     "  Validates alpha artifacts thoroughly across all branches.\n"
                     "---\n"
                     "# Alpha\n\n"
+                    '```bash\n"${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" alpha scripts/check_alpha.py\n```\n'
                     "Read [shared.md](references/shared.md), load `reference/extra.md`,\n"
                     "run [check_alpha.py](scripts/check_alpha.py), and run `./generate.sh`.\n"
                 ),
@@ -124,6 +125,9 @@ class TestPluginInventory(unittest.TestCase):
             )
             # generate.sh is owned by alpha, so it must NOT appear as cross-skill shared consumer
             deps = report["dependency_graph"]
+            self.assertEqual(deps["shared_consumers"]["scripts/resolve-skill-root.sh"], ["alpha"])
+            self.assertIn("estimate", report["load_tier_notes"])
+            self.assertIn("partial", report["static_scan_notes"])
             self.assertNotIn("skills/alpha/generate.sh", deps["shared_consumers"])
             self.assertEqual(
                 deps["shared_consumers"]["skills/alpha/references/shared.md"],
@@ -265,6 +269,12 @@ class TestPluginInventory(unittest.TestCase):
         self.assertEqual(report["escaping_symlinks"], [])
         self.assertEqual(report["dependency_graph"]["broken_links"], [])
         self.assertIn("scripts/resolve-skill-root.sh", {f["relpath"] for f in report["plugin_shared_files"]})
+        resolver = "scripts/resolve-skill-root.sh"
+        callers = sorted(
+            entry.parent.name for entry in (PLUGIN_ROOT / "skills").glob("v1-*/SKILL.md")
+            if not entry.parent.name.startswith("v1-_") and resolver in entry.read_text()
+        )
+        self.assertEqual(report["dependency_graph"]["shared_consumers"][resolver], callers)
         self.assertNotIn("skills/v1-pr-description/generate.sh", report["dependency_graph"]["shared_consumers"])
         self.assertNotIn(
             "v1-skilling-it",

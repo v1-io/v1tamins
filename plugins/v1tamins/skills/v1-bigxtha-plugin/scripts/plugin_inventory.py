@@ -2,8 +2,7 @@
 """Read-only, stdlib-only Agent Skills plugin architecture inventory.
 
 Enumerates a plugin package deterministically without executing inspected scripts:
-  - Complete source-file byte counts split by load tier (always-loaded vs. on-demand)
-    plus separate per-host (Claude / Codex) skill-listing metadata byte estimates
+  - Source byte counts and estimated discovery metadata by host
   - Skill catalog with parsed YAML frontmatter, invocation posture, and side effects
   - Local reference/script dependency edges, cross-skill shared consumers,
     files not matched by static scan, and broken or escaping links
@@ -62,6 +61,20 @@ SKILL_VAR_RESOURCE_RE = re.compile(
     r"\$\{?SKILL_(?:ROOT|DIR)\}?/((?:references?|scripts|assets|[A-Za-z0-9._-]+\.(?:sh|py|rb|js|ts))(?:/[A-Za-z0-9._/-]+)?)"
 )
 
+PLUGIN_VAR_SCRIPT_RE = re.compile(
+    r"\$(?:(?:CLAUDE_)?PLUGIN_ROOT|\{(?:CLAUDE_)?PLUGIN_ROOT(?::[?-])?\})/"
+    r"""(scripts/[A-Za-z0-9._/-]+)(?=$|[\s"'`);|])"""
+)
+LOAD_TIER_NOTES = (
+    "File sizes are source bytes. Host metadata and always_loaded totals are estimates "
+    "based on names, descriptions and invocation flags. No runtime loading or tokens measured."
+)
+STATIC_SCAN_NOTES = (
+    "Coverage is partial. Markdown links, resource directives, literal skill and plugin "
+    "variable paths and sibling imports can miss dynamic callers or include examples. "
+    "Confirm consumers, artifact producers and writer needs before changing anything."
+)
+
 VALIDATOR_NAME_RE = re.compile(r"(?:^|[-_])(lint|check|validat|audit|verify)", re.I)
 MUTATOR_NAME_RE = re.compile(r"(?:^|[-_])(ops|init|scaffold|render|build|write|mutat|upsert|sync|generat|convert)", re.I)
 # Require CLI option or subcommand wiring (not bare function definitions or prose)
@@ -84,7 +97,7 @@ SIBLING_FILENAME_RE = re.compile(r"""["']([A-Za-z0-9._-]+\.(?:sh|py|rb|md))["']"
 def _load_lint_yaml_helpers():
     """Reuse packaged stdlib YAML parser from sibling v1-skilling-it without writing .pyc."""
     lint_path = Path(__file__).resolve().parents[2] / "v1-skilling-it" / "scripts" / "lint_skill.py"
-    if not lint_path.is_file():
+    if any(path.is_symlink() for path in (lint_path, *lint_path.parents[:2])) or not lint_path.is_file():
         return None
     prev = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
@@ -148,6 +161,8 @@ def describe_schema() -> dict[str, Any]:
         "output_sections": [
             "plugin_root",
             "repo_root",
+            "load_tier_notes",
+            "static_scan_notes",
             "load_tier_totals",
             "always_loaded_files",
             "plugin_shared_files",
@@ -156,18 +171,8 @@ def describe_schema() -> dict[str, Any]:
             "read_write_parity",
             "escaping_symlinks",
         ],
-        "load_tier_notes": (
-            "Source-file byte totals (on_demand_* and always_loaded_repo/manifest_bytes) "
-            "sum exact on-disk bytes of all contained packaged files. "
-            "always_loaded_claude_metadata_bytes and always_loaded_codex_metadata_bytes "
-            "are per-host listing estimates derived from parsed frontmatter name + description "
-            "and each host's invocation flag."
-        ),
-        "static_scan_scope": (
-            "dependency_graph.unreferenced_by_static_scan lists owned files not matched by "
-            "Markdown links, imperative/table resource references, $SKILL_ROOT/$SKILL_DIR "
-            "paths, or static sibling script imports. Unmatched does not prove a file is unused."
-        ),
+        "load_tier_notes": LOAD_TIER_NOTES,
+        "static_scan_scope": STATIC_SCAN_NOTES,
         "read_write_parity_note": (
             "Script role signals ('validator', 'mutator', 'helper'), CLI '--describe-schema' "
             "wiring detection, and 'validator_without_writer_candidates' are static architectural "
@@ -245,37 +250,14 @@ def _strip_inline_code(line: str) -> str:
 
 def _parse_frontmatter(text: str) -> dict[str, Any]:
     """Parse SKILL.md frontmatter using the packaged YAML parser (handles folded scalars & comments)."""
-    if _LINT_MOD is not None:
-        fm_text, _body, start_line = _LINT_MOD._extract_frontmatter(text)
-        if fm_text is None:
-            return {}
-        try:
-            data, _lines = _LINT_MOD.parse_yaml(fm_text, start_line=start_line)
-            return data if isinstance(data, dict) else {}
-        except Exception:
-            return {}
-
-    # Minimal fallback if run outside the plugin package
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
+    fm_text, _body, start_line = _LINT_MOD._extract_frontmatter(text)
+    if fm_text is None:
         return {}
-    fields: dict[str, Any] = {}
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        if not line.strip() or line.lstrip().startswith("#") or line[0].isspace() or ":" not in line:
-            continue
-        key, raw_val = line.split(":", 1)
-        val = raw_val.strip().split(" #", 1)[0].strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
-            val = val[1:-1]
-        if val.lower() == "true":
-            fields[key.strip()] = True
-        elif val.lower() == "false":
-            fields[key.strip()] = False
-        else:
-            fields[key.strip()] = val
-    return fields
+    try:
+        data, _lines = _LINT_MOD.parse_yaml(fm_text, start_line=start_line)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
 
 def _extract_openai_policy(openai_path: Path, plugin_root: Path) -> dict[str, Any]:
@@ -297,37 +279,33 @@ def _extract_openai_policy(openai_path: Path, plugin_root: Path) -> dict[str, An
         result["side_effects"] = None
         return result
 
-    if _LINT_MOD is not None:
-        try:
-            data, _ = _LINT_MOD.parse_yaml(text, start_line=1)
-        except Exception:
-            result["policy_status"] = "unreadable"
-            result["side_effects"] = None
-            return result
-        if not isinstance(data, dict):
-            result["policy_status"] = "unreadable"
-            result["side_effects"] = None
-            return result
-        result["policy_status"] = "ok"
-        if "policy" in data and data["policy"] is not None:
-            policy = data["policy"]
-            if not isinstance(policy, dict):
-                result["policy_status"] = "unreadable"
-                result["side_effects"] = None
-                return result
-            if isinstance(policy.get("invocation_posture"), str):
-                result["invocation_posture"] = policy["invocation_posture"]
-            if isinstance(policy.get("allow_implicit_invocation"), bool):
-                result["allow_implicit_invocation"] = policy["allow_implicit_invocation"]
-            se = policy.get("side_effects")
-            if isinstance(se, list):
-                result["side_effects"] = [str(x) for x in se if str(x).strip()]
-            elif se is not None:
-                result["policy_status"] = "unreadable"
-                result["side_effects"] = None
+    try:
+        data, _ = _LINT_MOD.parse_yaml(text, start_line=1)
+    except Exception:
+        result["policy_status"] = "unreadable"
+        result["side_effects"] = None
         return result
-    result["policy_status"] = "unreadable"
-    result["side_effects"] = None
+    if not isinstance(data, dict):
+        result["policy_status"] = "unreadable"
+        result["side_effects"] = None
+        return result
+    result["policy_status"] = "ok"
+    if "policy" in data and data["policy"] is not None:
+        policy = data["policy"]
+        if not isinstance(policy, dict):
+            result["policy_status"] = "unreadable"
+            result["side_effects"] = None
+            return result
+        if isinstance(policy.get("invocation_posture"), str):
+            result["invocation_posture"] = policy["invocation_posture"]
+        if isinstance(policy.get("allow_implicit_invocation"), bool):
+            result["allow_implicit_invocation"] = policy["allow_implicit_invocation"]
+        se = policy.get("side_effects")
+        if isinstance(se, list):
+            result["side_effects"] = [str(x) for x in se if str(x).strip()]
+        elif se is not None:
+            result["policy_status"] = "unreadable"
+            result["side_effects"] = None
     return result
 
 
@@ -391,6 +369,9 @@ def _scan_links_in_markdown(
 
         for match in SKILL_VAR_RESOURCE_RE.finditer(line):
             candidates.append((skill_dir, match.group(1), True))
+
+        for match in PLUGIN_VAR_SCRIPT_RE.finditer(line):
+            candidates.append((plugin_root, match.group(1), True))
 
         for base_dir, rel_target, strict_broken in candidates:
             lexical = Path(os.path.normpath(str(base_dir / rel_target)))
@@ -540,6 +521,12 @@ def _resolve_dir_arg(path_arg: str, label: str) -> Path:
 
 
 def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> dict[str, Any]:
+    if _LINT_MOD is None:
+        raise InventoryError(
+            "invalid_dependency", "v1-skilling-it/scripts/lint_skill.py",
+            "The packaged YAML parser is missing, linked, or could not load.",
+            "Use an intact copy of the selected package.",
+        )
     plugin_root = _resolve_dir_arg(plugin_root_arg, "plugin_root")
     repo_root = _resolve_dir_arg(repo_root_arg, "repo_root") if repo_root_arg else None
 
@@ -840,6 +827,8 @@ def build_inventory(plugin_root_arg: str, repo_root_arg: str | None = None) -> d
         "plugin_root": str(plugin_root),
         "repo_root": str(repo_root) if repo_root else None,
         "skill_count": len(skills_report),
+        "load_tier_notes": LOAD_TIER_NOTES,
+        "static_scan_notes": STATIC_SCAN_NOTES,
         "load_tier_totals": {
             "always_loaded_repo_bytes": always_loaded_repo_bytes,
             "always_loaded_manifest_bytes": always_loaded_manifest_bytes,
@@ -887,7 +876,7 @@ def _format_human_summary(report: dict[str, Any]) -> str:
     lines = [
         f"Plugin inventory: {report['plugin_root']} ({report['skill_count']} skills)",
         (
-            "Load tiers: "
+            "Static load tiers: "
             f"always-loaded={totals['always_loaded_total_bytes']}B "
             f"(repo={totals['always_loaded_repo_bytes']}B, "
             f"manifests={totals['always_loaded_manifest_bytes']}B, "
@@ -901,6 +890,8 @@ def _format_human_summary(report: dict[str, Any]) -> str:
             f"shared={totals['on_demand_plugin_shared_bytes']}B, "
             f"other={totals['on_demand_other_bytes']}B)"
         ),
+        LOAD_TIER_NOTES,
+        STATIC_SCAN_NOTES,
         f"Shared cross-skill resources: {len(deps['shared_consumers'])}",
         f"Unreferenced by static scan (not proof of dead code): {len(deps['unreferenced_by_static_scan'])}",
         f"Broken links: {len(deps['broken_links'])}",
@@ -925,7 +916,7 @@ def _build_parser() -> _JsonArgumentParser:
     parser.add_argument(
         "--repo-root",
         default=None,
-        help="Optional repository root to include always-loaded root instruction files (AGENTS.md, CLAUDE.md).",
+        help="Optional repository root to include source instruction files (AGENTS.md, CLAUDE.md).",
     )
     parser.add_argument(
         "--json",

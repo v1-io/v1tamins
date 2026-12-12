@@ -39,22 +39,20 @@ Resolve all of these every time you run. Don't commit any of the runtime
 values.
 
 - **Peer availability** — run the sibling `v1-phone-a-friend/scripts/peer_catalog.py` with bounded provider probes. Installation, credential policy, model catalog, launch state, and runner lifecycle are separate states.
-- **Proposal command** — start with the quality proposal and pass the resolved current prompt source when available. Resolve the catalog helper from the co-installed Phone-a-Friend skill (same skills root), not the project cwd or Review Board's own `scripts/`:
+- **Proposal command** — first resolve the review lenses. Set `PLUGIN_ROOT` to the verified absolute root of the package that loaded Review Board. Use its [resolver](../../../scripts/resolve-skill-root.sh). Populate the Bash array `PROMPT_FILES` with the absolute paths of the selected rubrics, specialist guides, and governing references used in the brief. Report missing sources and follow the fallback rule below.
 
   ```bash
-  # peer_catalog.py sits at <skills>/v1-phone-a-friend/scripts/peer_catalog.py
-  PEER_CATALOG="$(find "$(dirname "$REVIEW_BOARD_SKILL_DIR")" -maxdepth 4 -type f \
-    -path "*/v1-phone-a-friend/scripts/peer_catalog.py" 2>/dev/null | head -1)"
-  # empty -> report degrade; do not invent a project-local scripts/ path
-  python3 "$PEER_CATALOG" \
-    --profile quality \
-    --count 2 \
-    --auth-mode subscription_native \
-    --prompt-profile structural \
-    --prompt-source <current-rubric>
+  PEER_ROOT="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-phone-a-friend scripts/peer_catalog.py)" || exit 1
+  (( ${#PROMPT_FILES[@]} )) || exit 1
+  proposal=(python3 "$PEER_ROOT/scripts/peer_catalog.py" --profile quality --count 2
+    --auth-mode subscription_native --prompt-profile structural)
+  for source_file in "${PROMPT_FILES[@]}"; do
+    proposal+=(--prompt-source "$source_file")
+  done
+  "${proposal[@]}"
   ```
 
-  The result is still `confirmation_required`; `--count 2` describes the proposed roster and does not authorize two launches.
+  Save the returned JSON locally. Before launch rerun the same proposal, including the same ordered source paths, with `--compare-preview <saved-json>`. A changed source set or fingerprint requires a fresh proposal and selection. The initial result is `confirmation_required`. The count describes the roster and authorizes no launches.
 - **Antigravity (`agy`) peer** — prefer its current model catalog for Gemini-backed large-context or multimodal work. Use Agy's native login path; API mode requires an explicit user choice and a documented current surface.
 - **Models and reasoning** — use the current provider-owned model catalog or picker. Help text is not a catalog source; no reliable surface is `model_unresolved`. If a peer does not report its actual model, record `model: not reported` rather than treating the requested model as proof.
 - **Auth** — use `subscription_native` by default and scrub user API-key variables with `peer-env.sh`. `api_explicit` is a separate user-selected mode. An ambient key in subscription mode is `blocked_api_key_present`, not an invitation to use it.
@@ -70,17 +68,7 @@ values.
   ```
 
 - **Prompt sources** — resolve the current installed `v1-deep-review`, maintainability, correctness, or specialist rubric; record the source and SHA-256. If unavailable, show a prompt-only fallback and its digest only after the user selects it.
-- **Sibling helper (`peer-run.sh`)** — `v1-review-board` and `v1-phone-a-friend` ship in the same plugin and co-install under one skills root, so resolve the sibling by globbing that root rather than a committed `../` path:
-
-  ```bash
-  # peer-run.sh sits at <skills>/v1-phone-a-friend/scripts/peer-run.sh — depth 3
-  # below the skills root, so -maxdepth must be >= 3 (it was a too-shallow 2).
-  PEER_RUN="$(find "$(dirname "$REVIEW_BOARD_SKILL_DIR")" -maxdepth 4 -type f \
-    -path "*/v1-phone-a-friend/scripts/peer-run.sh" 2>/dev/null | head -1)"
-  # empty -> fall back to the manual supervised-launch snippet (degrade, don't crash)
-  ```
-
-  where `$REVIEW_BOARD_SKILL_DIR` is this skill's own directory, resolved by the host at load time. A missing helper is part of the degrade set — report and use the manual snippet from `v1-phone-a-friend`'s Supervised Local Runs section.
+- **Sibling helper (`peer-run.sh`)** — use the same resolver with `v1-phone-a-friend scripts/peer-run.sh`. Set `PEER_RUN` to the absolute path of the [peer helper](../../v1-phone-a-friend/scripts/peer-run.sh) under the returned directory. If missing, report the gap and wait for approval of a reviewed manual runner before launching.
 
 ## Proposal and Selection
 
@@ -128,6 +116,7 @@ Repo context: <one line — what the project is and what "good" means here>
 What this PR does: <one paragraph>
 
 Review lens: <inline the v1-deep-review structural lens, or the thermo-nuclear rubric for the harsh-maintainability peer — inlined per v1-phone-a-friend's rubric-inline pattern when the named skill is not installed in the peer runtime>
+Agent Skills and skill plugins (omit when irrelevant): <include the selected read-only checks and affected consumers from preflight, even for a structural-only brief. Use only approved prompt sources.>
 
 How to read: the diff is pre-dumped at pr.diff; read changed files directly from the working tree.
 

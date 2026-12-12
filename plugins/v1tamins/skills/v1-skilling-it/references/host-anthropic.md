@@ -28,6 +28,12 @@ before changing a managed installation or uploading through an API.
   Source; treat plugin installs, managed copies, and runtime-discovered copies
   as Deployment Targets unless the user assigns ownership there.
 
+For plugins, check the [loading mode](https://code.claude.com/docs/en/plugins/loading)
+and [manifest](https://code.claude.com/docs/en/plugins/manifest-reference).
+A `--plugin-dir` check loads local work. A marketplace install can run a
+versioned cache copy. Compare the observed paths and file contents in a new
+session outside the source checkout before claiming installed behavior.
+
 ## Claude Code frontmatter and invocation
 
 Allowed Anthropic frontmatter fields, types (boolean checks, `context` values),
@@ -39,7 +45,8 @@ definitions). Confirm current host docs before relying on a newer field.
 Behavioral distinctions the linter cannot judge:
 
 - **[Anthropic]** Put the key use case first in `description`, because Claude
-  selects from listing metadata and may truncate it under context pressure.
+  can drop less-used descriptions from a crowded listing while retaining
+  names. Check discovery separately from what survives compaction.
 - **[Anthropic]** Set `disable-model-invocation: true` for user-triggered
   workflows—especially side-effectful actions whose timing Claude must not
   choose. This also omits the description from model discovery.
@@ -92,7 +99,7 @@ Behavioral distinctions the linter cannot judge:
 
 ## Anthropic validation
 
-- **[Protocol]** Run [lint_skill.py](../scripts/lint_skill.py)
+- **[General guidance]** Run [lint_skill.py](../scripts/lint_skill.py)
   (`<skill-dir> --host anthropic --json`, or `--host all --json` when
   `agents/openai.yaml` is present) to check portable structure, Anthropic
   frontmatter types, and posture parity.
@@ -107,6 +114,6 @@ Behavioral distinctions the linter cannot judge:
 
 ## Official sources
 
-- [Extend Claude with skills](https://code.claude.com/docs/en/slash-commands)
+- [Extend Claude with skills](https://code.claude.com/docs/en/skills)
 - [Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
 - [Skills for enterprise](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/enterprise)

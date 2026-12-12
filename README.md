@@ -350,7 +350,9 @@ For a new or changed skill:
 1. Check [`.out-of-scope/`](.out-of-scope/) for a prior decision.
 2. Edit the Canonical Source under `plugins/v1tamins/skills/v1-<name>/`.
 3. Keep the `SKILL.md` `name` aligned with its directory and add the required
-   `agents/openai.yaml` metadata. Keep the frontmatter description focused on
+   `agents/openai.yaml` metadata. Declare `policy.invocation_posture` and set
+   `interface.display_name`, `interface.short_description`, and `interface.default_prompt`.
+   Keep the frontmatter description focused on
    the core purpose and distinct natural triggers; target 180 characters or
    fewer.
 4. Update [`v1-menu`](plugins/v1tamins/skills/v1-menu/SKILL.md) when a skill
@@ -406,6 +408,10 @@ bash scripts/test-peer-run.sh
 python3 scripts/test-pr-description.py
 python3 scripts/test-artifact-converters.py
 python3 scripts/test-with-server.py
+python3 scripts/test-lint-skill.py
+python3 scripts/test-skill-ops.py
+python3 scripts/test-plugin-inventory.py
+python3 scripts/test-resolve-skill-root.py
 ```
 
 CI runs packaging checks and offline tests in separate steps.

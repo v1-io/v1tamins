@@ -20,54 +20,30 @@ unless its actual effects cross that boundary.
 
 ## Code over prose
 
-Unstructured agent-facing text is a liability unless it earns its context
-window. Extra prose competes for attention, drifts from code, and can degrade
-model performance. Prefer making invariants obvious and enforced in executable
-code—types, schemas, linters, validators, deterministic generators and mutators,
-self-describing CLIs (`--help`, `--describe-schema`), and tests—so no prose is
-needed.
+Prefer executable checks for stable invariants. Keep instructions that change
+a decision, direct a load, or protect a boundary. Classify each material rule.
 
-When auditing or pruning a plugin's instruction surface, run
-[plugin_inventory.py](../scripts/plugin_inventory.py)
-(`<plugin-root> [--repo-root <dir>] --json`) to record exact byte sizes by load
-tier, shared consumers, and static read-write parity candidates, then classify
-material claims into four buckets:
+| Signal | Action |
+|---|---|
+| Restates live code or schema | Point to a discoverable command, example, or schema. Remove duplicate detail once callers can find and use it. |
+| Mechanically checkable rule | Use an existing type, validator, or test. Verify rejection and recovery before removing the instruction it replaces. |
+| Repeated or fragile write | Identify who must write, what they must preserve, and whether a supported writer covers that operation. |
+| Judgment or authority | Keep concise routing, tradeoffs, stop conditions, and examples beside their decisions. |
 
-| Bucket | Signal | Action |
-|---|---|---|
-| Restates code, types, or schemas | Repeats flags, fields, enums, layouts, or behavior already visible in code or CLI output | Delete the prose; point to the canonical code or CLI (`--help`, `--describe-schema`) |
-| Mechanically enforceable validation | Format rules, required keys, enum constraints, path boundaries, version/catalog parity, or cross-file invariants | Move into a linter, typed schema, validator, or test first, then delete the prose |
-| Deterministic generation & mutation | Explains how to scaffold an artifact, splice a structured file or table, preserve sort order, compute keys or hashes, manage locks, or keep paired files in sync | Build a deterministic scaffolder or mutator CLI (`init`, `build`, `rebind`, `record`/`upsert`, `--draft-*`) where the agent supplies only the judgment payload and code owns formatting, locking, ordering, and atomic writes; then delete the prose |
-| Irreducible judgment call | Ambiguous routing, tradeoff criteria, domain heuristics, stop/approval boundaries, or human taste checks cannot verify | Candidate to keep—only if concise and tied to an observable decision or failure mode |
+**Read-write parity** applies where an agent must create or update a governed
+artifact. Follow the [execution contract](../../v1-skilling-it/references/executable-resources.md)
+for those writes. A read-only importer can validate someone else's format
+without owning a generator. A filename match in the inventory is a lead.
 
-Apply five operational rules when replacing prose with code:
+When an agent improvises or retries, replay the task with the existing tool.
+Check discovery, invocation, diagnostics, and capability in that order.
+Improve the load condition, example, or error when the operation already works.
+Extend the owner only for an unsupported, required operation whose repetition
+or risk warrants the additional maintenance. Verify the fix with a fresh caller.
 
-- **Enforce first, prune second.** Land and verify the validator, generator or
-  mutator, typed interface, or test before deleting the prose it replaces. When
-  a failure mode recurs, add a deterministic writer, test, lint, or sharper
-  validator error (naming exact missing keys, allowed values, and received
-  input) instead of layering on new prose.
-- **Read-write parity.** Before pruning prose for a strictly validated
-  artifact, verify a matching generator or mutator exists. Flag "validator
-  without writer" as an architectural gap: strict checks without a write-path
-  helper push agents into mechanical retry loops or throwaway inline scripts.
-- **Write-path contract.** Mutating CLIs expose write-mode invariants in
-  `--describe-schema` (such as optimistic concurrency revision or digest fields
-  and paired-file parity rules), accept inline JSON or `stdin` (`-`) alongside
-  file paths, support `--dry-run` and idempotent upserts where appropriate, and
-  return structured receipts (`changed_paths`, keys, digests) so downstream
-  steps do not re-scrape files. See
-  [executable resources](../../v1-skilling-it/references/executable-resources.md)
-  for the full execution and safety contract.
-- **Separate always-loaded from on-demand context.** Root instructions,
-  mandatory opening bundles, and catalog metadata charge every run—shrink them
-  first. Push conditional or environment-specific rules (for example,
-  unattended/CI/cloud-runner branches) behind explicit load conditions or
-  automatic runtime gating rather than shipping them on every run.
-- **Do not treat untested as dead.** An on-demand skill or verification workflow
-  not opened by a small task sample is untested, not proven unused. Never delete
-  an on-demand capability solely because a benchmark did not invoke it; require
-  consumer or trigger evidence.
+Separate source sizes from measured context. Look first at repeated mandatory
+loads and discovery metadata. Keep conditional guidance behind an explicit
+trigger. A short run that never reaches a branch tells you little about its value.
 
 ## Content and loading
 
@@ -77,7 +53,7 @@ Apply five operational rules when replacing prose with code:
 | Substantial conditional method | Direct reference | Required load precedes its governed action |
 | Shared meaning or procedure | Existing canonical owner | Consumers need the same meaning and should change together |
 | Schema, format, or invariant rule | Executable code, types, linter, CLI schema, or test | Rule is enforced automatically and errors name the exact fix |
-| Deterministic scaffolding, splicing, or paired writes | Self-describing generator/mutator CLI | Agent passes judgment payload; code owns formatting, ordering, concurrency, atomic writes, and structured receipts |
+| Required fragile writes | Existing format owner or writer | Preserves unrelated content, detects drift, and reports partial failures |
 | Repeatable computation | Existing tool/helper | Determinism solves a demonstrated problem |
 | Material copied into output | Asset/template | Consumer knows its format and purpose |
 | Release/contributor process | Repository guidance | Installed workflows do not depend on absent maintainer files |
@@ -119,8 +95,7 @@ part as unassessed rather than inventing a host requirement.
 
 Review executable callers as well as helpers: inputs, result interpretation,
 dependencies, filesystem scope, errors, cleanup, and the scope a successful
-receipt actually certifies. Move every objective invariant into code, types,
-linters, or tests, and reserve prose for irreducible judgment calls.
+receipt actually certifies.
 
 ## Worked decisions
 
@@ -134,16 +109,10 @@ linters, or tests, and reserve prose for irreducible judgment calls.
 - **Package gap:** a skill loads a root-level maintainer README that is omitted
   from the plugin. Put required runtime guidance inside the existing package
   owner and update the link; keep maintainer-only process at repository root.
-- **Prose-to-code replacement:** a skill or shared reference carries lengthy
-  JSON field tables, enum lists, scaffolding templates, or file-splicing recipes
-  for a governed artifact. Expose `--describe-schema` (including write-mode
-  invariants) directly from live constants, ship both the validator (with sharp
-  errors naming exact missing keys and allowed values) and a matching
-  scaffolder/mutator CLI returning structured receipts, delete the duplicated
-  prose, and verify in a fresh-agent run. Treat throwaway inline scripts written
-  by the agent to assemble or splice governed artifacts—or repeated validator
-  rejections on mechanical formatting—as a missing generator/mutator defect
-  rather than a passing recovery run.
+- **Writer diagnosis:** a release skill retries a rejected version change. If
+  the synchronizer works when invoked correctly, fix its discovery or example.
+  If it drops a required field, repair and test that operation. A reviewer
+  checking the resulting version needs only the read path.
 - **Evidence gap:** an unavailable reference may conceal a mandatory gate.
   Report that branch as unsupported and continue independent mapping. Do not
   manufacture the reference or infer a defect from its filename.

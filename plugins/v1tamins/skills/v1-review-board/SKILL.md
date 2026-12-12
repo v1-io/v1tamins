@@ -61,9 +61,12 @@ Resolve models and the thermo-nuclear rubric path at runtime. Don't commit model
 
 ### Phase 1: Resolve and audit
 
-1. Run the sibling `v1-phone-a-friend/scripts/peer_catalog.py` once for the selected profile and auth mode. It discovers current installed CLIs, versions, provider-owned catalogs, reasoning levels, auth sources, read-only capability, and catalog fingerprints. A missing catalog is `model_unresolved`, never a guessed model. A named literal without provider verification is `model_unverified`; show that uncertainty and require explicit acceptance before launch. Never copy a model ID from another provider.
-2. Rank candidates by verified subscription auth, read-only workflow support, catalog confidence, role fit, current model strength, and model-family diversity. The proposal is opinionated but they pick. It doesn't launch or add peers.
-3. Resolve each review lens from the current installed `v1-deep-review`, maintainability, correctness, or specialist rubric and record its source digest. If unavailable, offer a clearly marked prompt-only fallback; don't silently substitute a lens.
+1. Resolve each review lens from the current installed `v1-deep-review`, maintainability, correctness, or specialist rubric.
+   For Agent Skill or skill plugin changes, apply [Deep Review’s selection rules](../v1-deep-review/SKILL.md#agent-skills-and-skill-plugins) to the diff.
+   Before proposing the roster, open each selected guide ([v1-skilling-it](../v1-skilling-it/SKILL.md), [v1-bigxtha-plugin](../v1-bigxtha-plugin/SKILL.md), or both) and extract the relevant read-only checks for the shared brief.
+   Include those guides and the references used as prompt sources without adding peers. Record each source digest. If unavailable, offer a clearly marked prompt-only fallback. Never silently substitute a lens.
+2. Use the [packaged resolver](../../scripts/resolve-skill-root.sh) to run the sibling `v1-phone-a-friend/scripts/peer_catalog.py` for the selected profile and auth mode with one `--prompt-source` per resolved file. It discovers current installed CLIs, versions, provider-owned catalogs, reasoning levels, auth sources, read-only capability, and catalog fingerprints. A missing catalog is `model_unresolved`, never a guessed model. A named literal without provider verification is `model_unverified`; show that uncertainty and require explicit acceptance before launch. Never copy a model ID from another provider.
+3. Rank candidates by verified subscription auth, read-only workflow support, catalog confidence, role fit, current model strength, and model-family diversity. The proposal is opinionated but they pick. It doesn't launch or add peers.
 4. Resolve `v1-phone-a-friend`'s `peer-run.sh` by the installed sibling skill root. If you can't resolve it, report the degradation and wait for them to approve a reviewed manual bounded runner. Don't crash or silently fan out.
 5. Fingerprint the canonical source separately from each installed runtime, then fingerprint the selected CLI/version, model catalog, prompt source, and working-tree snapshot. Any change after preview is `context_stale` and requires a new selection.
 

@@ -53,11 +53,10 @@ Review every instruction for:
 - **code or schema restatement**: prose repeats flags, fields, enums, or
   layouts already visible in code or `--describe-schema`; delete it and point to
   the canonical code or CLI;
-- **mechanical validation or write-path prose**: prose encodes format checks,
-  paired-file invariants, scaffolding, splicing, sort order, hashes, or locks
-  that belong in a validator or deterministic generator/mutator; enforce in code
-  first, verify read-write parity, then delete the prose (see
-  [code over prose](../../v1-bigxtha-plugin/references/architecture.md#code-over-prose));
+- **mechanical failure**: replay the supported path. Check whether the agent
+  found and understood it, whether the error explained recovery, and whether
+  the operation is required. Use [code over prose](../../v1-bigxtha-plugin/references/architecture.md#code-over-prose)
+  before proposing a new writer or removing instructions.
 - **duplication**: the same meaning has more than one home; consolidate it;
 - **sediment**: guidance no longer affects the current contract; remove it;
 - **sprawl**: live guidance is too large for the path that needs it; disclose
@@ -121,22 +120,40 @@ downstream outputs separately and retain truthful partial or blocked outcomes.
 
 ## Run fresh-context forward tests
 
-1. Use synthetic, public-safe inputs and a fresh session for each independent
-   case. Don't pass the intended answer, diagnosis, or prior conclusions.
-2. Record the source revision or digest, prompt, scripted user replies when
-   the workflow is multi-turn, declared writable scope, and expected
-   observable outcomes.
-3. Capture the raw result, scoped pre/post inventory, structured verdict, and
-   any runtime or adapter limitation. Keep secrets and private identifiers out
-   of prompts, transcripts, snapshots, and reports.
-4. Compare with a no-skill or prior-version baseline when that comparison will
-   reveal whether the skill caused the improvement or regression.
-5. Revise from observed failures, then rerun the affected cases and a small
-   regression set. Treat throwaway inline scripts written by the agent to
-   assemble or splice governed artifacts—or repeated validator rejections on
-   mechanical formatting—as a missing generator/mutator finding rather than a
-   passing recovery run. Don't invent a universal runner. Use the repository's
-   named harness when one exists, and a documented manual rubric otherwise.
+1. **Set expectations first.** Use public-safe fixtures, allowable effects,
+   required artifacts and stops, and scripted replies for multi-turn tasks.
+   Keep the answer and grading criteria out of the prompt. Use a fresh session
+   for each case. Prefer the owner's harness or a recorded manual rubric.
+2. **Identify the copies.** Record the target source, trusted guide/helper
+   package, and observed runtime copy separately. Include host, model, catalog,
+   revision or file digests, local changes, permissions, and limitations.
+   For distribution, test the installed package outside the checkout. Use
+   distinguishable copies to expose shadowing. A direct file read bypasses
+   discovery. A version string cannot establish identical content.
+3. **Separate selection from execution.** Try a named invocation, then natural
+   direct and indirect requests in a realistic catalog. Reserve an unseen
+   paraphrase. Test the closest alternative in both directions and a case
+   needing neither. For explicit-only workflows require no implicit activation.
+   If only named calls work, inspect listing visibility, competing descriptions,
+   and invocation policy. If both fail, check loading and execution first.
+4. **Check the work.** Trace selection, successful reads of governing material,
+   the decision it changed, the resulting artifact or finding, and observed
+   effects. Include missing input, denied permission, or a failed dependency
+   where relevant. Compare before/after state and check downstream consumers.
+   A correct answer without a trace leaves guide use unproven. A successful
+   read without the required decision fails the behavior check.
+5. **Compare like with like.** Use the prior version to assess an edit. For a
+   review, pair a known defect with its corrected counterpart. Count misses,
+   false alarms, and unauthorized actions separately. Report time, tool calls,
+   and token use when observable. Keep raw evidence local and sanitized.
+   Give each case a pass, fail, or inconclusive result with the reason.
+6. **Retest the cause.** Repair the failing layer and rerun affected cases
+   plus neighbors. Keep discriminating regressions for model, host, and
+   contract changes. Missing evidence needs a named next check.
+
+[Claude plugin evals](https://code.claude.com/docs/en/plugin-evals) can pair
+step and result graders. For Codex, compare [event traces and artifacts](https://developers.openai.com/blog/eval-skills).
+Use supported tooling only when available and authorized.
 
 ## Audit without mutation
 

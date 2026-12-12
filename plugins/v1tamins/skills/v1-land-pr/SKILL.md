@@ -86,11 +86,11 @@ through another review cycle. No new state file is required.
 
 6. **Run the Final Review Audit**
    - After the latest head's checks and automated reviews finish, verify required checks and legacy commit statuses first with `gh pr checks "$PR_URL" --required` (fail closed if any required check is pending, failing, or skipped per Step 4, because `audit-ready` inspects GitHub Check Runs only and treats `skipped` Check Runs as non-failing while reporting them in `checks_summary`).
-   - Write the ledger dispositions JSON (run `describe-schema` on the helper for the exact schema) and run [pr-review-ops.py](../v1-address-review/scripts/pr-review-ops.py) `audit-ready` against that head SHA. Locate the helper with [resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) if its path is not already known:
+   - Write the ledger dispositions JSON (run `describe-schema` on the helper for the exact schema) and run [pr-review-ops.py](../v1-address-review/scripts/pr-review-ops.py) `audit-ready` against that head SHA. Use [resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) from this loaded package. Set `PLUGIN_ROOT` to its verified absolute root. Stop if the sibling helper is missing.
 
    ```bash
    gh pr checks "$PR_URL" --required
-   REVIEW_SKILL_ROOT="$("<path-to-resolve-skill-root.sh>" v1-address-review scripts/pr-review-ops.py)" || exit 1
+   REVIEW_SKILL_ROOT="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-address-review scripts/pr-review-ops.py)" || exit 1
    "$REVIEW_SKILL_ROOT/scripts/pr-review-ops.py" audit-ready "$PR_URL" \
      --expected-head "$HEAD_SHA" \
      --dispositions "$DISPOSITIONS_JSON" \

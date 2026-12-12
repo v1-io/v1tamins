@@ -123,6 +123,14 @@ Dir.glob(File.join(skills_dir, "v1-*", "SKILL.md")).sort.each do |skill_path|
     next
   end
 
+  interface = openai["interface"]
+  %w[display_name short_description default_prompt].each do |field|
+    value = interface[field] if interface.is_a?(Hash)
+    unless value.is_a?(String) && !value.strip.empty?
+      failures << "#{rel(openai_path, repo_root)}: interface.#{field} must be a non-empty string"
+    end
+  end
+
   policy = openai.fetch("policy", {}) || {}
   unless policy.is_a?(Hash)
     failures << "#{rel(openai_path, repo_root)}: policy must be a mapping"
@@ -130,7 +138,7 @@ Dir.glob(File.join(skills_dir, "v1-*", "SKILL.md")).sort.each do |skill_path|
   end
 
   allow_implicit = policy["allow_implicit_invocation"]
-  invocation_posture = policy.fetch("invocation_posture", "implicit").to_s
+  invocation_posture = policy["invocation_posture"].to_s
   side_effects = Array(policy["side_effects"]).map(&:to_s).reject(&:empty?)
   claude_disabled = data["disable-model-invocation"] == true
   claude_disabled_by_skill[skill_name] = claude_disabled

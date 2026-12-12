@@ -53,26 +53,12 @@ Length follows evidence: Quick answers the question; Standard and Deep cover eve
 
 **Validation:** Resolve the bundled validator, then run it up to three times until the report passes:
 
-Run this shell block with Bash. If your tool defaults to zsh or another shell,
-select Bash first; cache glob handling depends on it.
+Use the [resolver](../../scripts/resolve-skill-root.sh) from the package that
+loaded this skill. Set `PLUGIN_ROOT` to its verified absolute root (two levels
+above the skill directory). Stop if that package or helper is unavailable.
 
 ```bash
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-RESOLVER=""
-for candidate in \
-  "$REPO_ROOT/plugins/v1tamins/scripts/resolve-skill-root.sh" \
-  "${CLAUDE_PLUGIN_ROOT:-}/scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/skills/v1-deep-research/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.codex/skills/v1-deep-research/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/plugins/cache"/*/v1tamins/*/scripts/resolve-skill-root.sh \
-  "$HOME/.codex/plugins/cache/v1tamins/v1tamins"/*/scripts/resolve-skill-root.sh; do
-  [ -x "$candidate" ] && RESOLVER="$candidate" && break
-done
-if [ -z "${RESOLVER:-}" ]; then
-  echo "ERROR: Could not find resolve-skill-root.sh" >&2
-  exit 1
-fi
-SKILL_ROOT="$("$RESOLVER" v1-deep-research scripts/validate_report.py)"
+SKILL_ROOT="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-deep-research scripts/validate_report.py)" || exit 1
 
 python3 "$SKILL_ROOT/scripts/validate_report.py" --report [path]
 ```

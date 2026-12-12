@@ -1,55 +1,48 @@
 # Blinded ablation evaluation
 
-Use this protocol after mechanically enforceable validation and deterministic
-generation/mutation have moved into code, types, linters, self-describing CLIs,
-or tests and dead restatements are deleted. Run it when you need empirical proof
-that remaining instructions or skills improve real outcomes enough to justify
-their context cost.
+Use this comparison to decide whether removing instructions preserves results
+and saves enough effort to justify the change. An audit may recommend an edit.
+Only an authorized maintenance task may apply it.
 
-## Protocol
+## Design a fair comparison
 
-1. **Select tasks and an objective rubric.** Pick 1 to 2 representative real
-   tasks from the target repository with an objective scoring rubric and
-   automated probe or stress tests.
-2. **Pre-register the prune rule before running.** Commit to the keep threshold
-   upfront—for example, drop the larger text set unless its median rubric score
-   beats the smaller set by a defined margin without regressing automated
-   probes.
-3. **Run clean isolated replicates.** Execute 3 fresh, isolated replicates per
-   condition on clean commits or worktrees that differ **only** in the text
-   under test:
-   - **A:** full current instructions and skills
-   - **B:** domain-only or trimmed instructions
-   - **C:** minimal root instructions only (zero extra skills or extra docs)
+1. Name one candidate reduction and the decision it could affect. Pair the
+   current version with that reduction on identical inputs. Use a no-skill
+   baseline when measuring the whole capability. Removing a plugin also removes
+   its tools and changes the catalog, so that comparison cannot isolate wording.
+2. Before running, choose representative tasks that exercise the rule, a
+   neighboring workflow, and the relevant adverse case. Include a held-out
+   wording or fixture. Define acceptable quality loss, meaningful benefit,
+   what would justify more trials, and a stopping budget. Count missed defects
+   and false alarms separately. Required outputs and authorization are hard
+   gates in every trial. A better median cannot excuse a violation.
+3. Use clean, independent sessions. Alternate order and hold model, host,
+   fixtures, tools, permissions, catalog, and repository state constant apart
+   from the intended change. Record revisions, prompts, and observed reads.
+   Exclude comparisons contaminated by hints, stale installs, or the other
+   condition's files. Report exclusions and the resulting coverage.
+4. Check artifacts and effects with existing probes. Hide labels, revisions,
+   and self-assessments when judging outputs against the rubric. Inspect traces
+   separately for selection, gate execution, and downstream consequences.
+   Measure time, tool calls, and tokens when observable. Label source bytes
+   and listing estimates separately.
+5. Report paired outcomes, variability, failures, and cost. Repeat close or
+   inconsistent comparisons within budget. Sample size depends on risk and
+   variation. A few clean runs cannot establish a rare failure rate.
 
-   Hold the model, tooling, fixtures, permissions, and repository code constant
-   across conditions.
-4. **Audit transcripts for leaks, actual opens, and missing writers.** Inspect
-   execution traces to verify which instructions, references, and skills were
-   genuinely opened versus merely listed in system context. Flag ambient or
-   cached plugin leaks, harness hints that contaminate a condition, throwaway
-   inline scripts written by the agent to assemble or splice governed artifacts,
-   and repeated validator rejections on mechanical formatting—treat the last two
-   as missing generator/mutator defects rather than passing recoveries.
-5. **Grade blinded outputs only.** Strip branch names, commit SHAs, condition
-   labels, and self-reported summaries before grading. Combine automated probe
-   tests with a separate judge model grading only the diffs and built artifacts.
-6. **Report the scorecard and act.** Report condition scores, which docs or
-   skills were never opened, and where extra text helped or hurt. Delete
-   exercised text that fails the pre-registered prune rule. Convert recurring
-   failure modes into deterministic generators/mutators, tests, types, or
-   linters—never new prose patches.
+## Decide for the tested scope
 
-## Scope guardrails
+- **Reduce** when the behavior was exercised, boundaries held, and evidence
+  meets the agreed benefit and quality criteria. Verify the actual edit on
+  affected consumers before claiming success.
+- **Keep or repair** when the reduction loses required behavior or violates a
+  boundary. If both versions fail, diagnose the shared defect first.
+- **Inconclusive** when evidence conflicts, lacks precision, or cannot establish
+  which copy ran. Retain the current rule and name the next discriminating test.
+- **Untested** when the relevant branch never ran. An unopened conditional
+  reference may be working exactly as designed.
 
-- **Untested is not dead.** If a skill, verification workflow, or conditional
-  reference was not exercised by the 1 to 2 chosen benchmark tasks, classify it
-  as `untested` rather than unused. Never delete an on-demand capability solely
-  because a narrow task sample did not open it; scope pruning to surfaces the
-  eval actually tested.
-- **Measure the real runtime surface.** Include runtime-loaded skill bundles and
-  shared references that actually consume tokens during real runs, not just
-  root `AGENTS.md` or `CLAUDE.md`.
-- **Keep eval artifacts out of shipped packages.** Store throwaway harnesses,
-  transcripts, and raw scorecards outside distributed plugin boundaries, and
-  remove temporary eval scaffolding once the pruning decision lands.
+Keep useful regression cases in the owner's test area. Keep private prompts,
+raw transcripts, scorecards, and temporary fixtures out of shipped packages.
+Recheck affected cases and neighbors after material workflow, host, or model
+changes before relying on old results.

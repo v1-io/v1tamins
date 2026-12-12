@@ -8,30 +8,16 @@ Build reliable, fast E2E test suites that catch regressions and enable confident
 
 ## Quick Start
 
-The server helper requires POSIX process groups (macOS/Linux). Run the shell
-blocks with Bash; if your tool defaults to zsh or another shell, select Bash
-before executing them. Cache glob handling depends on that shell.
+The server helper requires POSIX process groups (macOS/Linux).
+Use the [resolver](../../scripts/resolve-skill-root.sh) from the package that
+loaded this skill. Set `PLUGIN_ROOT` to its verified absolute root (two levels
+above the skill directory). Stop if that package or helper is unavailable.
 
 **Test a local web application:**
 
 ```bash
 # If server not running, resolve the bundled helper first
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-RESOLVER=""
-for candidate in \
-  "$REPO_ROOT/plugins/v1tamins/scripts/resolve-skill-root.sh" \
-  "${CLAUDE_PLUGIN_ROOT:-}/scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/skills/v1-e2e-testing/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.codex/skills/v1-e2e-testing/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/plugins/cache"/*/v1tamins/*/scripts/resolve-skill-root.sh \
-  "$HOME/.codex/plugins/cache/v1tamins/v1tamins"/*/scripts/resolve-skill-root.sh; do
-  [ -x "$candidate" ] && RESOLVER="$candidate" && break
-done
-if [ -z "${RESOLVER:-}" ]; then
-  echo "ERROR: Could not find resolve-skill-root.sh" >&2
-  exit 1
-fi
-SKILL_ROOT="$("$RESOLVER" v1-e2e-testing scripts/with_server.py)"
+SKILL_ROOT="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-e2e-testing scripts/with_server.py)" || exit 1
 
 python3 "$SKILL_ROOT/scripts/with_server.py" --server "npm run dev" --port 3000 -- python your_test.py
 

@@ -200,6 +200,11 @@ FINDING_CODES: dict[str, dict[str, str]] = {
         "host": "portable",
         "summary": "Frontmatter 'metadata' entries must map strings to strings.",
     },
+    "nonportable_allowed_tools": {
+        "severity": "warning",
+        "host": "portable",
+        "summary": "List-valued 'allowed-tools' uses a Claude extension.",
+    },
     "invalid_allowed_tools_type": {
         "severity": "error",
         "host": "portable",
@@ -369,6 +374,7 @@ def describe_schema(scope: str = "all") -> dict[str, Any]:
                 "required": list(PORTABLE_REQUIRED_FIELDS),
                 "optional": list(PORTABLE_OPTIONAL_FIELDS),
             },
+            "allowed-tools": {"experimental": True, "portable_type": "space-delimited string"},
             "body_advisory_max_lines": BODY_ADVISORY_MAX_LINES,
             "link_containment": {
                 "allowed_root": "plugin_package_root_if_in_plugin_else_skill_dir",
@@ -396,11 +402,13 @@ def describe_schema(scope: str = "all") -> dict[str, Any]:
             "metadata_file": OPENAI_METADATA_RELPATH,
             "accepted_skill_md_fields": ["disable-model-invocation"],
             "interface": {
+                "required_only_with": "v1tamins policy.invocation_posture",
                 "required_non_empty_strings": list(OPENAI_REQUIRED_INTERFACE_FIELDS),
                 "optional_strings": list(OPENAI_OPTIONAL_INTERFACE_FIELDS),
             },
             "policy": {
                 "fields": list(OPENAI_POLICY_FIELDS),
+                "v1tamins_extensions": ["invocation_posture", "side_effects"],
                 "allow_implicit_invocation_type": "boolean",
                 "invocation_posture_values": list(OPENAI_INVOCATION_POSTURES),
                 "side_effects_type": "list[string]",
@@ -1846,6 +1854,20 @@ def _validate_portable_frontmatter(
                 )
             )
 
+        elif host == "portable" and isinstance(fm_data["allowed-tools"], list):
+            findings.append(
+                _make_finding(
+                    code="nonportable_allowed_tools",
+                    severity="warning",
+                    host="portable",
+                    path="SKILL.md",
+                    line=fm_lines.get("allowed-tools"),
+                    field="allowed-tools",
+                    message="Claude accepts a YAML list. The portable experimental field uses a string.",
+                    action="Use a space-delimited string for portable tool names.",
+                )
+            )
+
     # Unknown frontmatter fields check
     if host in ("anthropic", "all"):
         known_fields = set(PORTABLE_ALL_FIELDS) | set(ANTHROPIC_FRONTMATTER_FIELDS)
@@ -2026,8 +2048,10 @@ def _validate_openai(
     if openai_data is None:
         return
 
-    # interface section
-    if "interface" not in openai_data or openai_data["interface"] is None:
+    # Codex permits policy-only adapters. The project posture opts into the full UI contract.
+    policy = openai_data.get("policy")
+    require_ui = isinstance(policy, dict) and "invocation_posture" in policy
+    if require_ui and "interface" not in openai_data:
         findings.append(
             _make_finding(
                 code="missing_openai_interface",
@@ -2040,7 +2064,7 @@ def _validate_openai(
                 action="Add an 'interface:' section with display_name, short_description, and default_prompt.",
             )
         )
-    elif not isinstance(openai_data["interface"], dict):
+    elif "interface" in openai_data and not isinstance(openai_data["interface"], dict):
         findings.append(
             _make_finding(
                 code="invalid_openai_interface_type",
@@ -2054,11 +2078,13 @@ def _validate_openai(
                 action="Define 'interface:' as a YAML mapping with display_name, short_description, and default_prompt.",
             )
         )
-    else:
+    elif "interface" in openai_data:
         interface = openai_data["interface"]
         for req_field in OPENAI_REQUIRED_INTERFACE_FIELDS:
             dotted = f"interface.{req_field}"
-            if req_field not in interface or interface[req_field] is None:
+            if req_field not in interface and not require_ui:
+                continue
+            if req_field not in interface:
                 findings.append(
                     _make_finding(
                         code="missing_openai_interface_field",

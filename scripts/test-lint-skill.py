@@ -156,9 +156,7 @@ class ValidSkillTests(unittest.TestCase):
                     "metadata:\n"
                     "  owner: \"platform\"\n"
                     "  version: \"1.0\"\n"
-                    "allowed-tools:\n"
-                    "  - Bash\n"
-                    "  - Read\n"
+                    "allowed-tools: Bash Read\n"
                 ),
                 openai_yaml=DEFAULT_OPENAI_YAML,
             )
@@ -169,6 +167,26 @@ class ValidSkillTests(unittest.TestCase):
                 self.assertTrue(report["ok"])
                 self.assertEqual(report["summary"]["errors"], 0)
                 self.assertEqual(report["summary"]["warnings"], 0)
+
+    def test_host_extensions_and_project_conventions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = create_valid_skill(
+                Path(tmp), name="host-example", extra_fm="allowed-tools: [Read, Grep]\n",
+                openai_yaml="policy:\n  allow_implicit_invocation: false\n",
+            )
+            for host in ("portable", "anthropic", "openai", "all"):
+                res = run_cli(str(skill), "--host", host, "--json")
+                self.assertEqual(res.returncode, 0, res.stdout)
+                codes = {item["code"] for item in json.loads(res.stdout)["findings"]}
+                self.assertEqual("nonportable_allowed_tools" in codes, host == "portable")
+            for metadata, code in [
+                ("policy:\n  invocation_posture: implicit\n", "missing_openai_interface"),
+                ("interface:\n  display_name: false\n", "invalid_openai_interface_field_type"),
+            ]:
+                write_text(skill / "agents/openai.yaml", metadata)
+                res = run_cli(str(skill), "--host", "openai", "--json")
+                self.assertEqual(res.returncode, 1, res.stdout)
+                self.assertIn(code, {f["code"] for f in json.loads(res.stdout)["findings"]})
 
     def test_real_v1tamins_skills_pass_host_all_and_openai(self) -> None:
         for real_dir in (SKILLING_IT_DIR, BIGXTHA_DIR, LAND_PR_DIR, ADDRESS_REVIEW_DIR):

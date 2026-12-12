@@ -2,16 +2,8 @@
 
 Use this reference when a skill bundles scripts, commands, tool calls, or other
 executable resources, or when reviewing a third-party skill that contains them.
-Apply **Code over Prose** consistently with
-[code over prose](../../v1-bigxtha-plugin/references/architecture.md#code-over-prose):
-reserve prose for irreducible judgment calls, routing, and stop/safety
-boundaries; author executable scripts for both **deterministic validation**
-(schemas, linters, invariants) and **deterministic generation and mutation**
-(scaffolding artifacts, splicing structured files or tables, preserving sort
-order, computing keys or hashes, managing locks, or keeping paired files in
-sync). Don't add a script when brief judgment prose is enough. Reuse an existing
-owner or helper before introducing another runner or receipt ledger. Automate
-mechanical, failure-prone work; keep semantic review with its declared reviewer.
+Use [code over prose](../../v1-bigxtha-plugin/references/architecture.md#code-over-prose)
+to decide which work needs automation. Keep semantic judgment with its owner.
 
 ## Contents
 
@@ -25,24 +17,22 @@ mechanical, failure-prone work; keep semantic review with its declared reviewer.
 
 ## Design for read-write parity and write-path ergonomics
 
-- **Maintain read-write parity:** before pruning prose for a strictly validated
-  artifact, verify a matching generator or mutator exists. A validator without a
-  writer forces agents into mechanical retry loops or throwaway inline scripts.
-- **Keep the judgment-vs-mutation seam clean:** have the agent pass only the
-  judgment payload; let code own formatting, sort order, key or hash
-  computation, locking, paired-file parity, and atomic writes (`init`, `build`,
-  `rebind`, `record`/`upsert`, `--draft-*`).
-- **Expose write invariants in `--describe-schema`:** publish live schema
-  constants plus write-mode invariants—required and optional fields, allowed
-  values, paired-file parity rules, and optimistic concurrency fields (such as
-  expected revision or file digests)—directly from code so prose never restates
-  them.
-- **Support ergonomic write inputs and safe retries:** accept inline JSON
-  (`{...}`) or `stdin` (`-`) alongside file paths for structured `--request`
-  payloads, and support `--dry-run` plus idempotent upserts where appropriate.
-- **Return structured receipts:** emit machine-readable receipts (such as
-  `changed_paths`, keys, digests, and post-write validation status) on stdout so
-  downstream steps do not re-scrape files.
+First identify the operation. Validation alone is enough for a read-only
+audit or an externally produced format. Where an agent must write a governed
+artifact, confirm it can reliably produce a valid result.
+
+- Reproduce the failed task using the supported command on a safe fixture.
+  An inline workaround or a rejected format is a clue. If the agent missed a
+  working command, fix the pointer. If it misunderstood input, fix the example
+  or name the field and accepted values in the error.
+- Extend a writer for a required, recurring or high-risk operation the current
+  path cannot handle. Let the caller supply decisions and the writer handle
+  formatting, ordering, preservation, and conflict checks.
+- Expose live inputs and invariants through `--help` and, for structured
+  contracts, `--describe-schema`. Choose file or stdin for sensitive input.
+  Keep secrets out of command arguments. Provide preview and idempotent retries
+  where useful. Return changed paths, revisions, and verification results when
+  a caller needs them. State the scope of atomicity and recovery.
 
 ## Define the execution contract
 
@@ -59,10 +49,11 @@ assume packages are present, install them globally, or change dependency
 manifests without authorization. Explain non-obvious thresholds and retry
 limits.
 
-When a skill ships a script that must be found across checkout, plugin root,
-and host skill caches, resolve it with
-`plugins/v1tamins/scripts/resolve-skill-root.sh <skill-name> <marker-relpath>`
-rather than copying a search loop into every `SKILL.md`.
+Resolve resources from the trusted package that supplied the instructions.
+For v1tamins, invoke the [packaged resolver](../../../scripts/resolve-skill-root.sh) with the
+skill name and exact relative marker. Verify imported siblings too. A missing
+helper ends the dependent operation. Never search another cache or run a
+script from an inspected project merely because the filename matches.
 
 For complex or high-impact work, analyze first, emit a reviewable plan,
 validate, execute, then verify. Keep intermediate artifacts synthetic or
@@ -160,13 +151,12 @@ unexpected access attempts or undeclared side effects.
 
 ## Verify with synthetic cases
 
-At minimum, test:
+Test the applicable contracts with synthetic data:
 
 - a valid synthetic input produces the declared output and exit `0`;
-- `--describe-schema` exposes live constants and write-mode invariants;
-- mutating CLIs accept file paths, `stdin` (`-`), and inline JSON, keep
-  `--dry-run` non-mutating, report `changed_paths: []` on idempotent re-runs,
-  fail closed on stale revision/digest conflicts, and return structured receipts;
+- published schemas match live constants and write-mode invariants;
+- supported input modes agree, previews leave files intact, safe repeats
+  preserve content, stale updates fail, and receipts match actual writes;
 - a missing input and an unreadable input produce structured errors and
   nonzero exits with corrective actions;
 - a missing or invalid dependency fails before partial output is accepted;

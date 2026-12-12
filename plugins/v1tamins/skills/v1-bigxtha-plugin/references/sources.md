@@ -11,6 +11,13 @@ are the focus here. No substantive upstream code or text is incorporated.
 - **Protocol:** [Agent Skills specification](https://agentskills.io/specification).
   Use it for portable format and disclosure guidance. Recommendations about
   size do not establish architecture correctness thresholds.
+- **Plugin format:** compare the [Agent Plugins specification](https://agent-plugins.org/specification)
+  for root `plugin.json` and skill discovery with the target's actual loading
+  mode. Distinguish portable defaults from host-specific manifests. Preserve
+  supported layouts unless a distribution requirement calls for migration.
+- **OpenAI:** check [plugin packaging](https://developers.openai.com/plugins/build/plugins),
+  [skill discovery](https://developers.openai.com/codex/skills), and, only
+  for that channel, [submission validation](https://developers.openai.com/plugins/deploy/submission-errors).
 - **Documented Claude Code behavior:**
   [skills](https://code.claude.com/docs/en/skills),
   [plugin manifest](https://code.claude.com/docs/en/plugins/manifest-reference),
@@ -29,8 +36,7 @@ are the focus here. No substantive upstream code or text is incorporated.
 - **Observed result:** runtime claims apply only to the host, source revision,
   and scenario actually tested. Keep them separate from source inspection.
 
-Protocol and manifest sources were consulted on 2026-10-24. Vendor pages are
-mutable. Recheck the applicable official documentation and installed tooling
+Vendor pages change. Recheck the applicable official documentation and installed tooling
 before relying on a version-dependent claim. If unavailable, qualify the claim
 and complete independent work; do not turn a toolkit example into a runtime
 specification. This file is a source guide, not a certification of host parity.

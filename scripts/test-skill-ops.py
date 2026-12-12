@@ -37,6 +37,13 @@ def run_ops(
     )
 
 
+def inspect_digests(target: Path) -> dict[str, str | None]:
+    proc = run_ops("inspect", str(target), "--root", str(target.parent))
+    if proc.returncode:
+        raise AssertionError(proc.stderr)
+    return json.loads(proc.stdout)["digests"]
+
+
 def run_lint(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(LINT_SCRIPT), *args],
@@ -58,8 +65,11 @@ class TestSkillOpsSchema(unittest.TestCase):
             ["file_path", "stdin_dash", "inline_json"],
         )
         invariants = schema["write_mode_invariants"]
+        self.assertEqual(schema["payload_schemas"]["upsert-metadata"]["required"], ["expected_digests"])
         self.assertEqual(invariants["optimistic_concurrency"]["field"], "expected_digests")
         self.assertEqual(invariants["optimistic_concurrency"]["hash_algorithm"], "sha256_raw_bytes")
+        self.assertEqual(invariants["optimistic_concurrency"]["required_keys"], ["SKILL.md", "agents/openai.yaml"])
+        self.assertEqual(invariants["optimistic_concurrency"]["nullable_keys"], ["agents/openai.yaml"])
         self.assertTrue(invariants["atomic_writes"])
         self.assertTrue(invariants["no_overwrite_init"])
         self.assertTrue(invariants["pre_commit_full_lint"])
@@ -124,7 +134,10 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 "upsert-metadata",
                 str(target),
                 "--request",
-                json.dumps({"openai": {"interface": {"short_description": "Updated short description"}}}),
+                json.dumps({
+                    "expected_digests": res["digests"],
+                    "openai": {"interface": {"short_description": "Updated short description"}},
+                }),
                 "--host",
                 "all",
                 "--root",
@@ -230,6 +243,68 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             self.assertFalse((target / "SKILL.md").exists())
             self.assertFalse((target / "agents/openai.yaml").exists())
 
+    def test_upsert_requires_complete_well_formed_digests_even_for_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "pair"
+            target.mkdir()
+            original = b"---\nname: pair\ndescription: Original.\n---\n"
+            (target / "SKILL.md").write_bytes(original)
+            digests = inspect_digests(target)
+            invalid = [
+                {},
+                {"expected_digests": None},
+                {"expected_digests": {}},
+                {"expected_digests": {"SKILL.md": digests["SKILL.md"]}},
+                {"expected_digests": {"agents/openai.yaml": None}},
+                {"expected_digests": {**digests, "extra": None}},
+                {"expected_digests": {**digests, "SKILL.md": None}},
+                {"expected_digests": {**digests, "SKILL.md": "a" * 63}},
+                {"expected_digests": {**digests, "agents/openai.yaml": "z" * 64}},
+                {"expected_digests": {**digests, "agents/openai.yaml": False}},
+            ]
+            for fields in invalid:
+                request = json.dumps({**fields, "frontmatter": {"description": "Changed."}})
+                for flags in (("--dry-run",), ()):
+                    with self.subTest(fields=fields, flags=flags):
+                        proc = run_ops("upsert-metadata", str(target), "--request", request, "--host", "portable", *flags)
+                        self.assertEqual(proc.returncode, 1, proc.stderr)
+                        self.assertEqual(json.loads(proc.stderr)["error"]["code"], "invalid_payload")
+                        self.assertEqual((target / "SKILL.md").read_bytes(), original)
+                        self.assertFalse((target / "agents").exists())
+
+    def test_upsert_checks_body_and_adapter_drift_after_inspect(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "drift"
+            target.mkdir()
+            skill = target / "SKILL.md"
+            skill.write_bytes(b"---\nname: drift\ndescription: Original.\n---\n# Drift\n")
+            adapter = target / "agents/openai.yaml"
+            digests = inspect_digests(target)
+            request = json.dumps({"expected_digests": digests, "frontmatter": {"description": "Updated."}})
+            args = ("upsert-metadata", str(target), "--request", request, "--host", "portable")
+            preview = run_ops(*args, "--dry-run")
+            self.assertEqual(preview.returncode, 0, preview.stderr)
+            self.assertEqual(json.loads(preview.stdout)["changed_paths"], ["SKILL.md"])
+            self.assertEqual(inspect_digests(target), digests)
+
+            adapter.parent.mkdir()
+            adapter.write_bytes(b'interface:\n  display_name: "New Adapter"\n')
+            for changed_file in ("agents/openai.yaml", "SKILL.md"):
+                if changed_file == "SKILL.md":
+                    adapter.unlink()
+                    skill.write_bytes(skill.read_bytes() + b"Concurrent body edit.\n")
+                current = inspect_digests(target)
+                for flags in (("--dry-run",), ()):
+                    with self.subTest(changed_file=changed_file, flags=flags):
+                        proc = run_ops(*args, *flags)
+                        self.assertEqual(proc.returncode, 1, proc.stderr)
+                        error = json.loads(proc.stderr)["error"]
+                        self.assertEqual(error["code"], "conflict_digest_mismatch")
+                        self.assertEqual(error["details"], {
+                            "file": changed_file, "expected": digests[changed_file], "actual": current[changed_file],
+                        })
+                        self.assertEqual(inspect_digests(target), current)
+
     def test_concurrent_upserts_across_different_tmpdirs_never_lose_updates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -248,7 +323,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 run_ops("init", str(target), "--request", json.dumps(init_payload), "--host", "all", "--root", str(root)).returncode,
                 0,
             )
-            digests = json.loads(run_ops("inspect", str(target), "--host", "all", "--root", str(root)).stdout)["digests"]
+            digests = inspect_digests(target)
             tmp_a = root / "tmp_a"
             tmp_b = root / "tmp_b"
             tmp_a.mkdir()
@@ -293,6 +368,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             )
             # Update via stdin (-), upgrading posture to explicit_only + updating short_description
             req = {
+                "expected_digests": inspect_digests(target),
                 "invocation_posture": "explicit_only",
                 "side_effects": ["external_write"],
                 "openai": {"interface": {"short_description": "Updated"}},
@@ -308,6 +384,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             self.assertIn("disable-model-invocation: true", (target / "SKILL.md").read_text(encoding="utf-8"))
 
             # Idempotent re-run reports changed_paths == []
+            req["expected_digests"] = json.loads(p_up.stdout)["digests"]
             p_idem = run_ops(
                 "upsert-metadata", str(target), "--request", json.dumps(req), "--host", "all", "--root", str(root),
             )
@@ -326,7 +403,8 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 encoding="utf-8",
             )
             dry = run_ops(
-                "upsert-metadata", str(target), "--request", json.dumps({"frontmatter": {"description": "New desc."}}),
+                "upsert-metadata", str(target),
+                "--request", json.dumps({"expected_digests": inspect_digests(target), "frontmatter": {"description": "New desc."}}),
                 "--host", "portable", "--root", str(root), "--dry-run",
             )
             self.assertEqual(dry.returncode, 1)
@@ -351,7 +429,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             run_ops("init", str(p_dir), "--request", json.dumps({"description": "Old."}), "--host", "portable", "--root", str(root))
             up = run_ops(
                 "upsert-metadata", str(p_dir),
-                "--request", json.dumps({"frontmatter": {"description": "New description."}}),
+                "--request", json.dumps({"expected_digests": inspect_digests(p_dir), "frontmatter": {"description": "New description."}}),
                 "--host", "all", "--root", str(root),
             )
             self.assertEqual(up.returncode, 0, up.stderr)
@@ -372,7 +450,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             (list_dir / "agents/openai.yaml").write_text("- item1\n- item2\n", encoding="utf-8")
             bad_up = run_ops(
                 "upsert-metadata", str(list_dir),
-                "--request", json.dumps({"frontmatter": {"description": "Updated."}}),
+                "--request", json.dumps({"expected_digests": inspect_digests(list_dir), "frontmatter": {"description": "Updated."}}),
                 "--host", "all", "--root", str(root),
             )
             self.assertEqual(bad_up.returncode, 1)
@@ -396,7 +474,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             )
             bad_pol = run_ops(
                 "upsert-metadata", str(list_pol_dir),
-                "--request", json.dumps({"side_effects": ["external_write"]}),
+                "--request", json.dumps({"expected_digests": inspect_digests(list_pol_dir), "side_effects": ["external_write"]}),
                 "--host", "all", "--root", str(root),
             )
             self.assertEqual(bad_pol.returncode, 1)
@@ -422,7 +500,10 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             )
             up = run_ops(
                 "upsert-metadata", str(target),
-                "--request", json.dumps({"openai": {"interface": {"short_description": "After"}}}),
+                "--request", json.dumps({
+                    "expected_digests": inspect_digests(target),
+                    "openai": {"interface": {"short_description": "After"}},
+                }),
                 "--host", "all", "--root", str(root),
             )
             self.assertEqual(up.returncode, 0, up.stderr)
@@ -483,7 +564,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             # Only run contention check when filesystem is case-insensitive
             if not target_lower.exists():
                 return
-            digests = json.loads(run_ops("inspect", str(target_upper), "--host", "all", "--root", str(root)).stdout)["digests"]
+            digests = inspect_digests(target_upper)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 f1 = pool.submit(
                     run_ops, "upsert-metadata", str(target_upper),
@@ -531,8 +612,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             self.assertEqual(json.loads(failed_init.stderr)["error"]["code"], "target_already_exists")
 
             # Two concurrent upserts with the SAME expected_digests: exactly one succeeds, one conflicts
-            insp = json.loads(run_ops("inspect", str(target), "--host", "all", "--root", str(root)).stdout)
-            digests = insp["digests"]
+            digests = inspect_digests(target)
             req1 = json.dumps({
                 "expected_digests": digests,
                 "openai": {"interface": {"short_description": "Edit A"}},
@@ -572,7 +652,10 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             (target / "SKILL.md").write_text(orig_skill, encoding="utf-8")
             (target / "agents/openai.yaml").write_text(orig_openai, encoding="utf-8")
 
-            req = json.dumps({"openai": {"interface": {"short_description": "Changed"}}})
+            req = json.dumps({
+                "expected_digests": inspect_digests(target),
+                "openai": {"interface": {"short_description": "Changed"}},
+            })
             dry = run_ops("upsert-metadata", str(target), "--request", req, "--host", "all", "--root", str(root), "--dry-run")
             self.assertEqual(dry.returncode, 1)
             self.assertEqual(json.loads(dry.stderr)["error"]["code"], "validation_failed")
@@ -610,7 +693,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 "upsert-metadata",
                 str(target),
                 "--request",
-                json.dumps({"openai": {"policy": "explicit_only"}}),
+                json.dumps({"expected_digests": inspect_digests(target), "openai": {"policy": "explicit_only"}}),
                 "--host",
                 "all",
                 "--root",
@@ -641,7 +724,11 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 "upsert-metadata",
                 str(target),
                 "--request",
-                json.dumps({"invocation_posture": "explicit_only", "side_effects": ["external_write"]}),
+                json.dumps({
+                    "expected_digests": json.loads(init_proc.stdout)["digests"],
+                    "invocation_posture": "explicit_only",
+                    "side_effects": ["external_write"],
+                }),
                 "--host",
                 "all",
                 "--root",
@@ -663,14 +750,14 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             expected_raw_sha = hashlib.sha256(raw_skill).hexdigest()
 
             insp = json.loads(run_ops("inspect", str(target), "--host", "portable", "--root", str(root)).stdout)
-            self.assertEqual(insp["digests"]["SKILL.md"], expected_raw_sha)
+            self.assertEqual(insp["digests"], {"SKILL.md": expected_raw_sha, "agents/openai.yaml": None})
 
             up = run_ops(
                 "upsert-metadata",
                 str(target),
                 "--request",
                 json.dumps({
-                    "expected_digests": {"SKILL.md": expected_raw_sha},
+                    "expected_digests": insp["digests"],
                     "frontmatter": {"description": "Updated CRLF skill."},
                 }),
                 "--host",
@@ -712,7 +799,10 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 "upsert-metadata",
                 str(target),
                 "--request",
-                json.dumps({"openai": {"interface": {"short_description": "Still keeps dependencies"}}}),
+                json.dumps({
+                    "expected_digests": json.loads(p_init.stdout)["digests"],
+                    "openai": {"interface": {"short_description": "Still keeps dependencies"}},
+                }),
                 "--host",
                 "all",
                 "--root",
@@ -774,7 +864,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
                 "upsert-metadata",
                 str(target),
                 "--request",
-                json.dumps({"invocation_posture": ["explicit_only"]}),
+                json.dumps({"expected_digests": inspect_digests(target), "invocation_posture": ["explicit_only"]}),
                 "--host",
                 "portable",
                 "--root",

@@ -150,30 +150,14 @@ If the script fails, read the error output. Common issues:
 
 ### Step 5: Convert to GIF
 
-Run the conversion script:
-
-Run this shell block with Bash. If your tool defaults to zsh or another shell,
-select Bash first; cache glob handling depends on it.
+Use the [resolver](../../scripts/resolve-skill-root.sh) from the package that
+loaded this skill. Set `PLUGIN_ROOT` to its verified absolute root (two levels
+above the skill directory). Stop if that package or helper is unavailable.
 
 ```bash
 RUN_DIR="<recorded-run-directory>"
 PYTHON="<selected-python>"
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-RESOLVER=""
-for candidate in \
-  "$REPO_ROOT/plugins/v1tamins/scripts/resolve-skill-root.sh" \
-  "${CLAUDE_PLUGIN_ROOT:-}/scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/skills/v1-prove-work/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.codex/skills/v1-prove-work/../../scripts/resolve-skill-root.sh" \
-  "$HOME/.claude/plugins/cache"/*/v1tamins/*/scripts/resolve-skill-root.sh \
-  "$HOME/.codex/plugins/cache/v1tamins/v1tamins"/*/scripts/resolve-skill-root.sh; do
-  [ -x "$candidate" ] && RESOLVER="$candidate" && break
-done
-if [ -z "${RESOLVER:-}" ]; then
-  echo "ERROR: Could not find resolve-skill-root.sh" >&2
-  exit 1
-fi
-SKILL_DIR="$("$RESOLVER" v1-prove-work scripts/video_to_gif.py)"
+SKILL_DIR="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-prove-work scripts/video_to_gif.py)" || exit 1
 
 "$PYTHON" "$SKILL_DIR/scripts/video_to_gif.py" \
   --input "$RUN_DIR" \
