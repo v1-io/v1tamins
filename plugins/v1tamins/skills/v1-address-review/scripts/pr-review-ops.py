@@ -12,18 +12,23 @@ import sys
 
 def _load_ledger_module():
     ledger_path = Path(__file__).resolve().with_name("fetch-review-ledger.py")
-    if ledger_path.is_symlink() or not ledger_path.is_file():
+    try:
+        if ledger_path.is_symlink() or not ledger_path.is_file():
+            raise ImportError("Missing or linked dependency")
+        spec = importlib.util.spec_from_file_location("fetch_review_ledger", ledger_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Could not load sibling ledger module: {ledger_path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if not callable(module.GitHub) or not callable(module.collect_batch):
+            raise ImportError("Incomplete review ledger")
+        return module
+    except (Exception, SystemExit):
         print(json.dumps({
             "ok": False, "code": "invalid_dependency",
-            "error": "Missing or linked sibling fetch-review-ledger.py. Use an intact package.",
+            "error": "Missing, linked, or invalid sibling fetch-review-ledger.py. Use an intact package.",
         }), file=sys.stderr)
-        raise SystemExit(1)
-    spec = importlib.util.spec_from_file_location("fetch_review_ledger", ledger_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Could not load sibling ledger module: {ledger_path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+        raise SystemExit(1) from None
 
 
 ledger = _load_ledger_module()

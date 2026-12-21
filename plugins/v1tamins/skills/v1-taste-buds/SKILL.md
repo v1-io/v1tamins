@@ -14,7 +14,7 @@ Three rules outrank everything below:
 1. **What exists wins.** The project's design system, required brand, and
    explicit brief set the constraints for this work.
 2. **The person picks the look.** When the look is open, run a tasting and let
-   them choose.
+   them choose unless they delegate the decision.
 3. **Judge the rendered result.** Look at what was built, at the sizes it ships
    at, before you call it done.
 
@@ -44,7 +44,9 @@ floor to such screens and say that platform guidance was not applied.
 
 Before any visual decision, read the project's visual truth: a `DESIGN.md` or
 other design document, token and theme files, the component library, brand
-assets, and two or three neighbouring screens or slides. Then name the case.
+assets, and two or three neighbouring screens or slides. If token values and
+design prose disagree, report the conflict and use the tokens until the
+person decides. Then name the case.
 
 | Case | Evidence | What you do |
 | --- | --- | --- |
@@ -116,7 +118,7 @@ any temporary stand-in.
 
 Read [tasting.md](references/tasting.md) before you build variants. A tasting
 is three structurally different variants (five at most) that the person
-switches between on screen. They can choose one or combine parts of
+compares on screen. They can choose one or combine parts of
 several.
 
 Run a tasting only for an open look. Skip it for the other two cases and for a
@@ -129,13 +131,15 @@ this subject justifies.
 
 Before handoff, render each variant at a narrow shipping size and a typical
 size (320 px and desktop for web). Check for clipping and sideways scroll,
-exercise the switcher, and fix failures. If rendering is unavailable, mark
+test any switcher, and fix failures. If rendering is unavailable, mark
 the preview visually unverified.
 
-Show the preview and stop for the person's pick. Proceed without a reply
-only if the person delegated the choice or the run is explicitly unattended.
-In that case, choose the variant that best fits the brief, keep the others
-switchable, and report which one you chose and why.
+Show the preview and stop for the person's pick unless one of these applies:
+
+- **Delegated choice:** pick the best fit, explain why and proceed as after
+  a personal pick. Remove the alternatives and any switcher from the result.
+- **Explicitly unattended without delegation:** continue with a provisional
+  choice. Explain why and keep the comparison available, marked awaiting a pick.
 
 ## 4. Plan, then build
 
@@ -176,8 +180,10 @@ Every result meets these, whatever its look:
   turns off under the reduced-motion setting. Scrolling moves the page at the
   viewer's speed: no scroll hijacking, and no parallax unless the motion is
   the content.
-- **Type:** body lines of 45 to 80 characters, clear size steps between
-  levels, two type families at most.
+- **Type:** aim for 45 to 80 characters per line of body prose where space
+  allows. In narrow columns, let lines wrap shorter at a readable body size.
+  Never shrink text to hit the range. Use clear size steps between levels
+  and two type families at most.
 - **Copy:** a button names its action ("Save changes"). An action keeps one
   name through the whole flow. An error says what happened and how to fix it.
   An empty state says what to do next. Copy serves the viewer's task: it
@@ -232,20 +238,20 @@ should look at.
 
 ## 6. Record what was decided
 
-Read [design-memory.md](references/design-memory.md) when the person picked a
-variant, corrected a visual choice during the session, or the work changed
+Read [design-memory.md](references/design-memory.md) after a final pick
+(including a delegated one), a visual correction, or a change to
 something a design document describes. Propose the record. Write only what the
 person approves.
 
 ## Done when
 
 - The case and the job are named, and the existing system was respected or the
-  tasting pick is recorded.
+  report names the pick or says it is pending.
 - The rendered result was viewed at its shipping sizes, or the report says it
   is visually unverified.
 - Every floor line was checked, with each failure fixed or listed, and every
   element and visible string has a stated purpose.
-- After a pick, the other variants and the switcher are gone. Before a pick,
+- After a pick, the other variants and any switcher are gone. Before a pick,
   they are clearly marked as awaiting one.
 - The report says what was built, what was checked and how, what remains, and
   which assumptions were made. For a new screen or flow, it ends with two or

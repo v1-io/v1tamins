@@ -50,6 +50,7 @@ class TestPluginInventory(unittest.TestCase):
             write_text(plugin / ".claude-plugin/plugin.json", '{"name": "sample"}\n')
             write_text(plugin / "scripts/resolve-skill-root.sh", "#!/usr/bin/env bash\necho ok\n")
 
+            write_text(plugin / "scripts/tool.sh", "#!/bin/sh\n")
             # Skill A: folded description (>-), singular reference/ dir, root script, validator without writer
             write_text(
                 plugin / "skills/alpha/SKILL.md",
@@ -61,6 +62,7 @@ class TestPluginInventory(unittest.TestCase):
                     "---\n"
                     "# Alpha\n\n"
                     '```bash\n"${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" alpha scripts/check_alpha.py\n```\n'
+                    "Run $CLAUDE_PLUGIN_ROOT/scripts/tool.sh.\n"
                     "Read [shared.md](references/shared.md), load `reference/extra.md`,\n"
                     "run [check_alpha.py](scripts/check_alpha.py), and run `./generate.sh`.\n"
                 ),
@@ -126,6 +128,8 @@ class TestPluginInventory(unittest.TestCase):
             # generate.sh is owned by alpha, so it must NOT appear as cross-skill shared consumer
             deps = report["dependency_graph"]
             self.assertEqual(deps["shared_consumers"]["scripts/resolve-skill-root.sh"], ["alpha"])
+            self.assertEqual(deps["shared_consumers"]["scripts/tool.sh"], ["alpha"])
+            self.assertEqual(deps["broken_links"], [])
             self.assertIn("estimate", report["load_tier_notes"])
             self.assertIn("partial", report["static_scan_notes"])
             self.assertNotIn("skills/alpha/generate.sh", deps["shared_consumers"])

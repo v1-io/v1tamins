@@ -1,7 +1,7 @@
 # Running a tasting
 
 A tasting answers one question: what should this look like? It is throwaway
-work. Its only output is the person's pick.
+work. It helps the person or their delegate choose a direction.
 
 ## 1. Set the directions before you build
 
@@ -58,7 +58,11 @@ looks fine and tells the person little.
 Name the files and routes so that anyone can see they are a tasting, for
 example with `tasting` or `prototype` in the name.
 
-## 3. Add the switcher
+## 3. Choose the comparison controls
+
+For side-by-side previews, label each variant and stack them on narrow
+screens. Skip the switcher. For web previews showing one variant at a time,
+use the switcher below.
 
 Add one floating bar fixed to the bottom of the screen. It shows each variant's
 name and one-line direction, marks the current one, and switches on click and
@@ -72,16 +76,14 @@ part of any design.
 
 Tell the person how to open the tasting in one step: one command or one file.
 List the variants with their one-line directions and any brand choices they
-represent. Ask which they pick, and say that they can combine parts.
+represent. Follow step 3 of the skill for delegated or unattended runs.
+Otherwise ask which they pick, mention that they can combine parts and stop.
 
-Then stop for their pick. If the person delegated the choice or the run is
-explicitly unattended, follow the continuation rule in step 3 of the skill.
-
-## 5. After the pick
+## 5. After a final pick, including a delegated choice
 
 - Fold the chosen direction into the real code and build it to the full floor.
 - When the person combines variants, write the combined direction in a few
   lines and confirm it before you build.
-- Delete the other variants and the switcher.
+- Delete the other variants and any switcher.
 - Record the direction through [design-memory.md](design-memory.md) as step 6
   of the skill describes.

@@ -81,6 +81,41 @@ class TestSkillRoot(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(json.loads(result.stderr)["code"], "invalid_dependency")
 
+    def test_linked_scripts_directory_with_logical_paths(self):
+        scripts = self.installed / "scripts"
+        scripts.rename(self.installed / "saved")
+        scripts.symlink_to(self.local / "scripts")
+        for name in ("$PWD/resolve-skill-root.sh", "$PWD/./resolve-skill-root.sh",
+                     "resolve-skill-root.sh", "./resolve-skill-root.sh"):
+            result = subprocess.run(
+                ["/bin/bash", "-c", 'cd "$1" && /bin/bash "' + name + '" v1-example scripts/example.py',
+                 "test", scripts], capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(result.stdout, "")
+
+    def test_broken_siblings_return_structured_errors(self):
+        skills = Path(__file__).resolve().parents[1] / "plugins/v1tamins/skills"
+        for helper, arg, status in [
+            ("v1-skilling-it/scripts/skill_ops.py", "--describe-schema", 2),
+            ("v1-bigxtha-plugin/scripts/plugin_inventory.py", str(self.local), 2),
+            ("v1-address-review/scripts/pr-review-ops.py", "describe-schema", 1),
+        ]:
+            script = self.installed / "skills" / helper
+            script.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(skills / helper, script)
+            sibling = (script.with_name("fetch-review-ledger.py") if status == 1 else
+                       self.installed / "skills/v1-skilling-it/scripts/lint_skill.py")
+            sibling.parent.mkdir(parents=True, exist_ok=True)
+            for content in ("", "def broken(", "raise SystemExit(77)"):
+                with self.subTest(helper=helper, content=content):
+                    sibling.write_text(content)
+                    result = subprocess.run([sys.executable, script, arg], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    payload = json.loads(result.stderr)
+                    self.assertEqual((payload if status == 1 else payload["error"])["code"], "invalid_dependency")
+
     def test_unsafe_arguments_and_links(self):
         for args in [(), ("../skills/v1-example", self.marker),
                      ("v1-example", "../v1-example/SKILL.md"), ("v1-example", "/SKILL.md")]:

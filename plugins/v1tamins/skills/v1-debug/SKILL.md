@@ -198,27 +198,40 @@ Then:
 
 Use the same investigation and validation steps for both report formats.
 
-Default to a **Diagnosis Brief** for a bug or operational issue with a single
-proven origin. Keep probe logs, code quotes, and test outlines in working notes.
-Target **140–190 words** and never exceed **220 words** total (including
-headings and closing line). State each fact once; if required operational or
-action detail cannot fit under 220 words, use `## Debug Summary` instead:
+For a single proven origin, default to a **Diagnosis Brief**. Aim for
+140–190 words. Keep probe logs, code quotes and test outlines in working notes.
+
+In either format, use `proposed (not applied)` for a correction awaiting
+approval. Reserve `fixed`, `mitigated` and `monitored` for observed outcomes.
+Use `unresolved` when the cause or remedy is still unknown.
+
+Use this shape and level of detail. Give the trigger, origin, symptom and
+strongest check in at most two sentences (45 words). Use one paragraph
+(60 words) for status, correction, same-logic sites, cleanup and any
+post-fix result. Finish confidence and risk with “Reopen if …” (two
+sentences, 45 words total). Mention an exclusion only if it changes the fix.
 
 ```markdown
 ## Diagnosis Brief
-**Root cause**: <1–2 sentences, <= 50 words: trigger -> origin -> symptom + strongest direct check>
-**Fix & cleanup**: <one paragraph, no bullets, <= 65 words: smallest root fix, same-logic sites, obsolete workarounds, post-fix check if applied, and fix class; mark unapplied work as proposed>
-**Confidence & residual risk**: <1–2 sentences, <= 50 words: high/medium/low with reason, remaining risk, and required reopen signal>
+**Root cause**: On reconnect, the client replays an acknowledged upload because it saves the queue before removing the completed item. Restoring that snapshot sent the same file twice, while restoring the drained queue sent it once.
+
+**Fix & cleanup**: Proposed (not applied). Save the queue after removing the item in both the automatic and manual upload paths. Test each through reconnect. Keep the server duplicate guard until older clients with stale snapshots have retired.
+
+**Confidence & residual risk**: Medium because the replay isolates the cause but concurrent uploads remain untested. Reopen if a drained snapshot still produces a duplicate.
+
+I stopped at diagnosis, and `go` approves changing both save paths and adding the reconnect tests.
 ```
 
-Add a one-line `**Ruled out**` field only when a non-obvious exclusion changes
-the fix. For diagnosis-only work, close the brief (or summary below) with one
-short sentence naming the stop point and exact approval scope so the user can
-reply `go` without repeating rationale (for an unresolved cause, name the next
-probe or missing evidence instead).
+For diagnosis only, close either format with one sentence naming where you
+stopped and exactly what `go` would approve now. Exclude deferred work,
+including cleanup that depends on a data repair or another decision. If
+nothing is ready, name the missing evidence, decision or next probe instead.
 
-Use the full **Debug Summary** for multi-factor, unresolved, or high-severity
-incidents, even when a single origin explains a high-severity incident:
+Before sending, count the whole brief including labels and closing line.
+Shorten repetition first. If it still exceeds **220 words**, needs bullets
+or cannot fit the field limits without losing evidence, scope or the reopen
+condition, switch to **Debug Summary**. Always use that summary for
+multi-factor, unresolved or high-severity incidents:
 
 ```markdown
 ## Debug Summary
@@ -227,10 +240,10 @@ incidents, even when a single origin explains a high-severity incident:
 **Assumption audit**: <important verified, assumed, or contradicted beliefs>
 **Root cause**: <tested causal chain>
 **Same-logic sites**: <sites and dispositions, or no shared code>
-**Fix class**: <fixed / mitigated / monitored / unresolved; remaining origin and fix owner for mitigation>
+**Fix class**: <proposed (not applied) / fixed / mitigated / monitored / unresolved; remaining origin and fix owner for mitigation>
 **Fix or experiment**: <change made, proposed, or diagnosis only>
 **Validation**: <feedback loop and result>
-**Residual uncertainty**: <unknowns and reopen signal>
+**Residual uncertainty**: <unknowns>. Reopen if <observable counterexample>.
 **Confidence**: <high / medium / low with reason>
 ```
 

@@ -43,8 +43,8 @@ review.
 
 ## Documents and reports
 
-Treat a report, a one-pager, or a long HTML page as an Understand surface. Hold
-body lines to 45 to 80 characters, use a clear heading scale, and put the
+Treat a report, a one-pager, or a long HTML page as an Understand surface. Apply
+the Type rule from the main floor. Use a clear heading scale and put the
 conclusion where the reader starts. `v1-html-it` owns a standalone HTML
 artifact's job, structure, and delivery; supply its visual decisions from this
 skill.

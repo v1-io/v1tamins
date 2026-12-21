@@ -16,7 +16,10 @@ unavailable() {
 }
 
 resolver="${BASH_SOURCE[0]}"
-scripts="$(dirname -- "$resolver")"
+# Preserve the logical working directory so ./ cannot hide a linked scripts directory.
+source_dir="$(dirname -- "$resolver")"
+scripts="$(CDPATH= cd -L -- "$source_dir" && pwd -L)"
+[[ "$scripts" -ef "$source_dir" ]] || unavailable "$resolver"
 [[ ! -L "$resolver" && ! -L "$scripts" ]] || unavailable "$resolver"
 package="$(CDPATH= cd -P -- "$scripts/.." && pwd -P)"
 skill="$package/skills/$1"
@@ -24,11 +27,13 @@ skill="$package/skills/$1"
    ! -L "$skill/SKILL.md" && -f "$skill/SKILL.md" ]] || unavailable "$skill/SKILL.md"
 
 # Reject links at every component, including an intermediate scripts directory.
-IFS=/ read -r -a components <<< "$2"
+remaining="$2"
 marker="$skill"
-for component in "${components[@]}"; do
-  marker="$marker/$component"
+while :; do
+  marker="$marker/${remaining%%/*}"
   [[ ! -L "$marker" ]] || unavailable "$marker"
+  [[ "$remaining" == */* ]] || break
+  remaining="${remaining#*/}"
 done
 [[ -f "$marker" ]] || unavailable "$marker"
 printf '%s\n' "$skill"

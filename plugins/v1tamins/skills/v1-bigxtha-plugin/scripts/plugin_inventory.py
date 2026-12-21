@@ -63,7 +63,7 @@ SKILL_VAR_RESOURCE_RE = re.compile(
 
 PLUGIN_VAR_SCRIPT_RE = re.compile(
     r"\$(?:(?:CLAUDE_)?PLUGIN_ROOT|\{(?:CLAUDE_)?PLUGIN_ROOT(?::[?-])?\})/"
-    r"""(scripts/[A-Za-z0-9._/-]+)(?=$|[\s"'`);|])"""
+    r"""(scripts/[A-Za-z0-9._/-]+?)(?=\.?(?:$|[,\s"'`);|]))"""
 )
 LOAD_TIER_NOTES = (
     "File sizes are source bytes. Host metadata and always_loaded totals are estimates "
@@ -97,7 +97,7 @@ SIBLING_FILENAME_RE = re.compile(r"""["']([A-Za-z0-9._-]+\.(?:sh|py|rb|md))["']"
 def _load_lint_yaml_helpers():
     """Reuse packaged stdlib YAML parser from sibling v1-skilling-it without writing .pyc."""
     lint_path = Path(__file__).resolve().parents[2] / "v1-skilling-it" / "scripts" / "lint_skill.py"
-    if any(path.is_symlink() for path in (lint_path, *lint_path.parents[:2])) or not lint_path.is_file():
+    if any(path.is_symlink() for path in (lint_path, lint_path.parent, lint_path.parent.parent)) or not lint_path.is_file():
         return None
     prev = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
@@ -107,8 +107,10 @@ def _load_lint_yaml_helpers():
             return None
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
+        if not callable(mod._extract_frontmatter) or not callable(mod.parse_yaml):
+            return None
         return mod
-    except Exception:
+    except (Exception, SystemExit):
         return None
     finally:
         sys.dont_write_bytecode = prev
