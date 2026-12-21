@@ -172,12 +172,13 @@ class ValidSkillTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             skill = create_valid_skill(
                 Path(tmp), name="host-example", extra_fm="allowed-tools: [Read, Grep]\n",
-                openai_yaml="policy:\n  allow_implicit_invocation: false\n",
+                openai_yaml="policy:\n  products: [CODEX, CHAT]\n  allow_implicit_invocation: false\n",
             )
             for host in ("portable", "anthropic", "openai", "all"):
                 res = run_cli(str(skill), "--host", host, "--json")
                 self.assertEqual(res.returncode, 0, res.stdout)
                 codes = {item["code"] for item in json.loads(res.stdout)["findings"]}
+                self.assertNotIn("unknown_openai_policy_field", codes)
                 self.assertEqual("nonportable_allowed_tools" in codes, host == "portable")
             for metadata, code in [
                 ("policy:\n  invocation_posture: implicit\n", "missing_openai_interface"),

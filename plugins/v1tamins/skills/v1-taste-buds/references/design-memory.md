@@ -7,9 +7,7 @@ no settings of its own.
 ## Read
 
 Look for `DESIGN.md` at the repository root or in the docs folder, then for any
-other design document the project names in its instructions. Token values are
-the rule. Prose explains how and why to apply them. When the two disagree,
-report the conflict and follow the tokens until the person decides.
+other design document the project names in its instructions.
 
 ## Create
 

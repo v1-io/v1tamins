@@ -69,7 +69,7 @@ OPENAI_METADATA_RELPATH = "agents/openai.yaml"
 OPENAI_REQUIRED_INTERFACE_FIELDS = ("display_name", "short_description", "default_prompt")
 OPENAI_OPTIONAL_INTERFACE_FIELDS = ("icon_small", "icon_large", "brand_color")
 OPENAI_INVOCATION_POSTURES = ("implicit", "selective_implicit", "explicit_only")
-OPENAI_POLICY_FIELDS = ("allow_implicit_invocation", "invocation_posture", "side_effects")
+OPENAI_POLICY_FIELDS = ("allow_implicit_invocation", "products", "invocation_posture", "side_effects")
 
 # Finding codes that trigger exit code 2 (escaping-root / path-containment breach)
 ESCAPING_ROOT_CODES = frozenset({"link_escapes_root", "symlink_escapes_root"})

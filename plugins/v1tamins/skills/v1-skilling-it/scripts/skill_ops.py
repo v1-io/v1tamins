@@ -82,7 +82,7 @@ ERROR_CODES = {
     "path_not_found": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Required skill directory or root path does not exist."},
     "path_not_directory": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Target path is not a directory."},
     "non_regular_file": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Target file is not a regular file."},
-    "invalid_dependency": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Missing or linked sibling lint_skill.py."},
+    "invalid_dependency": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "Missing, linked, or invalid sibling lint_skill.py."},
     "io_error": {"exit_code": EXIT_USAGE_OR_ROOT_ERROR, "summary": "File read, lock, or atomic write failed."},
     "target_already_exists": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "init refuses to overwrite an existing skill file."},
     "conflict_digest_mismatch": {"exit_code": EXIT_VALIDATION_OR_CONFLICT, "summary": "On-disk SHA-256 digest does not match expected_digests (optimistic concurrency conflict)."},
@@ -108,22 +108,26 @@ _YAML_LEADING_INDICATOR = frozenset("#-?:,*&!|>'\"%@`[]{}")
 def _load_lint_module():
     """Load sibling lint_skill.py without writing __pycache__ bytecode on cold runs."""
     lint_path = Path(__file__).resolve().with_name("lint_skill.py")
-    if lint_path.is_symlink() or not lint_path.is_file():
-        print(json.dumps({"ok": False, "error": {
-            "code": "invalid_dependency", "path": str(lint_path),
-            "message": "Missing or linked sibling lint_skill.py.",
-            "action": "Use an intact copy of the selected package.",
-        }}), file=sys.stderr)
-        raise SystemExit(EXIT_USAGE_OR_ROOT_ERROR)
     prev_dont_write = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
+        if lint_path.is_symlink() or not lint_path.is_file():
+            raise ImportError("Missing or linked dependency")
         spec = importlib.util.spec_from_file_location("v1_skilling_it_lint_skill", lint_path)
         if spec is None or spec.loader is None:
             raise RuntimeError(f"Could not load sibling lint_skill.py at {lint_path}")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        if not module.OPENAI_METADATA_RELPATH or not callable(module.lint_skill) or not callable(module._finalize_report):
+            raise ImportError("Incomplete skill linter")
         return module
+    except (Exception, SystemExit):
+        print(json.dumps({"ok": False, "error": {
+            "code": "invalid_dependency", "path": str(lint_path),
+            "message": "Missing, linked, or invalid sibling lint_skill.py.",
+            "action": "Use an intact copy of the selected package.",
+        }}), file=sys.stderr)
+        raise SystemExit(EXIT_USAGE_OR_ROOT_ERROR) from None
     finally:
         sys.dont_write_bytecode = prev_dont_write
 
