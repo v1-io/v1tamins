@@ -404,14 +404,19 @@ ruby scripts/test-check-skill-metadata.rb
 ruby scripts/test-check-skill-assets.rb
 python3 scripts/test-check-shared-portability.py
 python3 scripts/test-peer-contract.py
+python3 scripts/test-peer-boundary.py
+python3 scripts/test-peer-manifest-races.py
 bash scripts/test-peer-run.sh
 python3 scripts/test-pr-description.py
+python3 scripts/test-address-review.py
+python3 scripts/test-pr-review-ops.py
 python3 scripts/test-artifact-converters.py
 python3 scripts/test-with-server.py
 python3 scripts/test-lint-skill.py
 python3 scripts/test-skill-ops.py
 python3 scripts/test-plugin-inventory.py
 python3 scripts/test-resolve-skill-root.py
+python3 scripts/test-ocr-pdf.py
 ```
 
 CI runs packaging checks and offline tests in separate steps.
