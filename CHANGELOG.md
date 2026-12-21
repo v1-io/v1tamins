@@ -1,5 +1,12 @@
 # v1tamins
 
+## 0.27.1
+
+### Patch Changes
+
+- 6d6d586: Clarify proposed fixes, approval scope and reopen conditions in v1-debug. Adapt v1-taste-buds typography to narrow layouts, resolve token conflicts before building and distinguish delegated picks from provisional previews.
+- 6d6d586: Restore plugin inventory on Python 3.9 and read-only helper resolution on Bash 3.2. Reject linked scripts directories and report damaged helper dependencies consistently. Recognize punctuation after plugin script references and the OpenAI products policy key.
+
 ## 0.27.0
 
 ### Minor Changes
