@@ -23,9 +23,11 @@ Verify material claims against the task's sources. A broad research brief is sou
 
 Explain at the level of ideas, not records. Keep ticket, task, and pull-request numbers, version strings, file and field names, and exact counts out of the narration and off the screen unless the viewer will use them. Name things by their role instead: "the parent company", "one task", "the fix". Prefer a familiar analogy or an explicitly hypothetical example over the literal record when it carries the same mechanism. A request for "everything" widens the supporting notes, not the script.
 
+Draft the whole explanation as you would say it to one viewer. Walk them through what happens in the example and why it matters. Read it through without pictures. If the opening just lists facts, explain how they fit together or ask the question they raise. For example, “Why is the plant still wilting even though we watered it yesterday?” gives the viewer a reason to check the soil. Keep labels and stage directions out of the narration. Keep an approved script intact unless the user asks for changes.
+
 ## 3. Design the visual sequence
 
-Read [storyboard.md](references/storyboard.md) before drafting scenes. For each beat, name the object, its state before and after, the action that changes it, what that change explains, and its short narration. Text, bullets, or a screenshot appearing is not a change. Complete the rough sequence before polishing the script or generating final audio.
+Read [storyboard.md](references/storyboard.md) before drafting scenes. Map the draft to the pictures. For each beat, name the object, its state before and after, the action that changes it, what that change explains, and the words or pause that cue it. A sentence can span several cuts. Text, bullets, or a screenshot appearing is not a change. Complete the rough sequence before polishing the script or generating final audio.
 
 Use a worked example, comparison, transformation, or process unfolding. Start with the subject's actual inputs and outputs: animate a form entry becoming a document paragraph, for example, before introducing internal architecture. Replace “display this text” scenes with visible reasoning. Follow recognizable objects across scenes when useful; reveal details when the narration needs them. Give each scene one explanatory job and make the ending answer the opening question.
 

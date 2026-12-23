@@ -6,6 +6,8 @@ Give an independent reviewer only rough frames in order and the matching narrati
 
 First, look at each beat's frames with the narration hidden. If the viewer cannot say what changed and why, the narration is carrying the explanation; redesign the beat before reviewing anything else.
 
+Then hide the frames and read the narration straight through. Can a listener explain what happened and why? Flag any cut where the speaker starts giving stage directions or leaves the listener to connect a string of facts. When time is tight, cut a secondary detail and keep the reason the result matters.
+
 For each beat:
 
 - What is happening, and what does the visible change mean?

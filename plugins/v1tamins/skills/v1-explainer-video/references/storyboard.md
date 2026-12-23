@@ -8,11 +8,13 @@ Takeaway: What should the viewer be able to explain afterward?
 
 Visual direction: choose a recipe from [style.md](style.md), or state a subject-specific alternative. Record background, accent colors and their meanings, type treatment, consistent objects, motion behavior, and caption position. Timing below is provisional until narration is generated.
 
-| Beat | Object | Before → after | Action | What it explains | Short narration | Cue / inspection pause |
+| Beat | Object | Before → after | Action | What it explains | Words from the script | Timing / inspection pause |
 |---|---|---|---|---|---|---|
-| Opening | The worked example | Working → problem occurs | Show the failure happen | Why the question matters | One or two spoken sentences | Event that starts the action |
-| Mechanism | The same example, with needed detail | Problem state → changed state | Construct, compare, move, or transform | How or why it works | Explain the visible action | Spoken event, then time to look |
-| Payoff | The result beside its earlier state | Earlier state → consequence | Place them side by side | Answer to the opening | State the takeaway and material limit | Hold the result |
+| Opening | The worked example | Working → problem occurs | Show the failure happen | Why the question matters | Where the problem first comes up | Event that starts the action |
+| Mechanism | The same example, with needed detail | Problem state → changed state | Construct, compare, move, or transform | How or why it works | Words that explain the change | Spoken event, then time to look |
+| Payoff | The result beside its earlier state | Earlier state → consequence | Place them side by side | Answer to the opening | Where the speaker answers the question | Hold the result |
+
+Quote just enough of the draft to locate each change, or mark a pause. Keep the full script together so you can hear how it flows across cuts.
 
 A beat fails if its "before → after" is only text, bullets, labels, or a screenshot appearing; redesign it around an object that changes. Add rows only when each has a distinct explanatory job. Record source support for consequential claims and what belongs in supporting notes. Explicitly label hypothetical examples. A real unresolved case must remain unresolved on screen.
 
@@ -24,7 +26,7 @@ Weak: seven count cards, ticket IDs, two pull-request numbers, status labels, an
 
 Stronger: follow one illustrated repair. A broken connection is identified; a proposed patch bridges it; replay the same failing operation to check the result. Keep the repair recognizable throughout. Label the stages “Problem,” “Proposed fix,” and “Check.” A checkmark appears only after the illustrated check succeeds, and is scoped to that check. State that this is an example, not a claim that a live repair passed.
 
-Possible narration: “A proposed fix is a candidate. We still need to check the problem that started this repair.” Keep the complete inventory and identifiers in the source notes.
+Possible narration: “To see whether the patch fixed the connection, we’ll try the same request that failed earlier.” Keep the complete inventory and identifiers in the source notes.
 
 ### Mathematics: one half plus one third
 
