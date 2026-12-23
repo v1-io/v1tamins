@@ -1,5 +1,11 @@
 # v1tamins
 
+## 0.27.2
+
+### Patch Changes
+
+- 5e1e8b6: Draft the full narration before storyboarding an explainer video and check that listeners can follow it across scene changes.
+
 ## 0.27.1
 
 ### Patch Changes
