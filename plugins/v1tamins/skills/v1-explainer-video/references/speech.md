@@ -22,7 +22,7 @@ Use one consistent voice and settings unless the lesson calls for multiple speak
 - When precise timing is absent, synthesize short coherent passages separately and measure each file. This supplies segment boundaries without adding a transcription dependency. Avoid splitting phrases so finely that delivery becomes choppy.
 - Add deliberate inspection pauses outside the speech. Choose their length for the visual action; do not copy fixed pause constants into every video.
 - Name important cues, such as `reveal_missing_field`, and bind them to a segment boundary or verified offset. Measured segment boundaries do not prove word-level timing inside a segment.
-- Derive captions from the actual spoken text and timing. If caption blocks are too dense, use finer verified boundaries or shorten the narration; do not distribute words evenly and call that alignment.
+- Derive captions from the actual spoken text and timing. If caption blocks are too dense, use finer verified boundaries. Shorten narration only when the script is open for editing. Never estimate alignment by distributing words evenly.
 - After an edit, reuse unchanged clips, regenerate changed clips, and recompute dependent timing. Normalize sample format when combining audio from different sources and verify the final export preserves both audio and visual tails.
 
 Keep audio and necessary timing data in the deliverable so it can be rebuilt without calling the provider again. Distinguish successful generation, successful playback, and direct listening in the verification notes. Record the provider and voice used.

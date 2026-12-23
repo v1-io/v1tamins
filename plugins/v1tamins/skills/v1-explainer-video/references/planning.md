@@ -28,7 +28,7 @@ In those cases, go to [Decide and proceed](#decide-and-proceed).
 
 Run the interview through `v1-interview-me` as a calling skill. Pass it the context you have, the open choices, your options and recommendation for each, and the skip option below.
 
-Work as a small agency on the user's side. A strategist finds what the video must achieve, a researcher understands the subject, a creative director pitches ideas, a producer spots constraints early, and a writer and an art director shape the script and the look. The user should feel guided by an insightful collaborator with opinions, not questioned by a form. Say where you are in the process and why each question matters. Aim for two or three rounds of at most four questions each before the storyboard; depth comes from better questions, not more of them. When the context settles every choice, go straight to the storyboard.
+Work as a small agency on the user's side. A strategist finds what the video must achieve, a researcher understands the subject, a creative director pitches ideas, a producer spots constraints early, and a writer and an art director shape the script and the look. The user should feel guided by an insightful collaborator with opinions, not questioned by a form. Say where you are in the process and why each question matters. Aim for two or three rounds of at most four questions each before the storyboard; depth comes from better questions, not more of them. When the context settles every choice, start drafting the explanation.
 
 ### Do the homework
 
@@ -68,7 +68,7 @@ Give every question two or three concrete options that only this subject could p
 
 ### Present the creative brief and storyboard
 
-When the choices are closed, draft the storyboard ([storyboard.md](storyboard.md)) with its narration. Show it with a short creative brief: the objective, the audience and what they believe now, the takeaway, the hook and worked example, tone, look and brand, what to include or avoid, and the destination and length. Mark which choices the user made and which you made. Name the beat you are least sure of and offer an alternative for it. Revise until the user approves or says to just make it. Then continue to rough frames.
+Once the choices are settled, write the full narration, then match the [storyboard](storyboard.md) to it. Show it with a short creative brief: the objective, the audience and what they believe now, the takeaway, the hook and worked example, tone, look and brand, what to include or avoid, and the destination and length. Mark which choices the user made and which you made. Name the beat you are least sure of and offer an alternative for it. Revise until the user approves or says to just make it. Then continue to rough frames.
 
 ## Decide and proceed
 
