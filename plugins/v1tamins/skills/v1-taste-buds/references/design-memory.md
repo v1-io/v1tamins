@@ -18,7 +18,11 @@ Use the public [DESIGN.md format](https://github.com/google-labs-code/design.md)
 token values in YAML front matter (`colors`, `typography`, `rounded`,
 `spacing`), then short prose sections such as Overview, Colors, Typography,
 Layout, Components, and Do's and Don'ts. Write what was built, with the reason
-for each choice. Leave out anything nobody decided.
+for each choice. For a recurring role, point to its shared component or
+token and say when the treatment changes. For example, "Use the search
+result row in saved items too. Wrap the title before moving the date below
+it." Keep the values in their existing source. Leave out anything nobody
+decided.
 
 When the project already runs that format's lint command, run it after you
 write. Otherwise skip the lint and say so.

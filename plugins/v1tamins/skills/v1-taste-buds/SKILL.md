@@ -92,11 +92,21 @@ state your assumptions at the top of the report and continue.
 Design with the real content, including its worst cases: a long name, an empty
 list, a very large number. Mark any value you had to assume.
 
-For a web page, name what the viewer needs to see or use on the first screen.
-Open task and reference surfaces on the controls, data, or content people came
-for. Use a hero when it helps someone understand an offer or decide what to do.
-When comparing variants, vary what leads while keeping the essential content
-or action easy to find.
+Translate requests like "make it premium" into an observable improvement
+for this audience. For example, a dispatcher can compare departure times
+down one column and find the late service without relying on colour.
+
+For web UI, find a working example of each recurring role. Read
+[design-rules.md](references/design-rules.md) before designing a new look
+or filling a gap in grouping, type, density, layout or control states.
+Borrow the principle and express it in the project's system.
+
+Name what belongs in the first viewport. On a Do surface, start narrow.
+Which facts and action must be visible together? Try the full navigation,
+repeated rows and wrapped labels at a realistic height. Keep independent
+actions clear of a growing list. Leave an action that requires reviewing
+the list at the end. Open reference pages on their content. Use a hero
+when it helps someone understand an offer or decide what to do.
 
 ### Plan imagery
 
@@ -116,13 +126,13 @@ any temporary stand-in.
 
 ## 3. Open look: run a tasting
 
-Read [tasting.md](references/tasting.md) before you build variants. A tasting
-is three structurally different variants (five at most) that the person
-compares on screen. They can choose one or combine parts of
-several.
-
 Run a tasting only for an open look. Skip it for the other two cases and for a
 change too small to have a look, such as one state or a spacing fix.
+
+Read [tasting.md](references/tasting.md). Build three structurally different
+variants (five at most) with the same real content, even when the person
+delegates the pick. Written directions alone do not count. The person can
+choose one or combine parts of several.
 
 After you write the variant directions and before you build them, read
 [defaults.md](references/defaults.md) and compare. Where a direction matches a
@@ -136,20 +146,27 @@ the preview visually unverified.
 
 Show the preview and stop for the person's pick unless one of these applies:
 
-- **Delegated choice:** pick the best fit, explain why and proceed as after
-  a personal pick. Remove the alternatives and any switcher from the result.
+- **Delegated choice:** compare the built options against the first-screen
+  goal. Explain the deciding tradeoff and keep only the winner in the result.
 - **Explicitly unattended without delegation:** continue with a provisional
   choice. Explain why and keep the comparison available, marked awaiting a pick.
 
 ## 4. Plan, then build
 
-Write a short plan before code:
+Before coding the result, write a short plan for the changed surface.
+Use the project or chosen variant as the starting point:
 
-- **Tokens:** 4 to 6 named colours with their values, the type families and
-  their roles, and the spacing and radius scale. In an existing system, list
-  the tokens and components you will use.
-- **Layout:** the main arrangement at narrow and wide sizes, in words or an
-  ASCII sketch.
+- **Tokens:** list the existing tokens and components you will use. For a
+  new system, choose 4 to 6 named colours with values, type families and
+  roles, and a spacing and radius scale.
+- **Recurring elements:** for each role, name the existing component, style
+  or token that owns it and what can vary. Reuse that source wherever the
+  role recurs. Two roles can share a value today and change independently
+  tomorrow. For gaps in the system, specify the type size, weight and line
+  height, grouping gaps or row padding and minimum height as relevant.
+- **Layout:** sketch or describe the narrow and wide arrangements, including
+  shared edges, gutters and width limits. Say what moves, wraps or collapses
+  as space runs out and how the main action or takeaway stays available.
 - **Focus:** the one memorable element (Decide), the primary task path (Do), or
   the reading order (Understand).
 
@@ -158,22 +175,29 @@ typefaces, and imagery treatment. Mark any inferred choices. Use verified
 assets and report gaps. Check the rendered result against the brand note
 alongside the brief and layout.
 
-Review the plan once against the brief. Revise any part that would suit a
-similar project unchanged. Put the expression in one element and keep
-everything around it quiet. Then build, to the floor.
+Review the plan once against the brief. Make the composition, imagery and
+emphasis specific to the subject. Keep familiar controls and navigation
+predictable. Put the expression in one element and keep everything around
+it quiet. Then build, to the floor.
 
 ## The floor
 
 Every result meets these, whatever its look:
 
-- **States:** each interactive element has hover, focus, active, and disabled
-  states. Each data region has loading, empty, and error states. Show a
-  status only when it is unusual or changing, and animate it only while a
-  process runs.
+- **States:** design hover, focus, active and disabled states for controls
+  and loading, empty and error states for data. Show status when it changes
+  what the person can do. Animate it only while a process runs. For a
+  reversible action, size the layout for both labels and the accompanying
+  status. Reserve space for the longer combination or stack both states
+  at the same width so the target stays put.
 - **Sizes:** the layout holds from 320 px wide to a large desktop, with no
   sideways scroll and no clipped or overflowing text.
-- **Contrast:** body text at 4.5:1 or better, large text and interface icons
-  at 3:1 or better. Compute the ratio from the two colour values.
+- **Contrast:** normal text at 4.5:1 or better, large text and meaningful
+  icons and graphics at 3:1 or better. For an enabled control, identify
+  the cue needed to find it or see its state (an empty field's edge, a
+  check or a focus ring). Check authored non-text cues at 3:1 against the
+  adjacent surface in that state. Compute ratios from the rendered colours.
+  Decorative lines can be quieter.
 - **Keyboard:** every control is reachable in a sensible order and shows a
   visible focus ring.
 - **Motion:** motion answers the viewer's action or marks one moment, and it
@@ -203,11 +227,27 @@ about 375 px and 1440 px wide, plus 320 px for overflow. Capture only the
 surface you are working on. Ask before you capture a page that shows another
 person's data.
 
-For whole pages, inspect the first screen and scroll through the later
-sections at normal viewport height on narrow and wide screens. Check that
-sticky UI leaves content visible and the visual hierarchy holds as you scroll.
+For whole pages, check the first screen against step 2 at normal viewport
+height on narrow and wide screens. A full-page image hides where the screen
+ends. Check the whole target and its context against the visible edges,
+including fixed UI. If they miss, change the order or reflow secondary
+facts before shrinking repeated gaps. Preserve readable text and usable
+targets. Scroll and tab through later sections to check focus and hierarchy.
 Check that each image keeps its subject visible and overlaid text legible at
 the intended crops.
+
+At each changed layout transition, try long content just below and above
+the point where the arrangement switches. Check for lost actions and
+clipping as well as overflow. At the narrowest width, operate reversible
+controls both ways and check that the target and focus stay in place.
+
+For repeated UI, compare peers within the screen and on a neighbouring
+screen when one exists. Match content, available width and state. Check
+type, grouping, alignment and control sizes against the plan using computed
+styles and bounds where available. Then vary one relevant condition,
+such as growing the list or clearing the field. Keep differences explained
+by the task, state or space. Fix unexplained drift at its source and
+recheck the changed and original uses.
 
 When the change adds a screen or a flow and a browser is available, hand the
 walk-through to a fresh subagent running `v1-reviewing-usability` in its

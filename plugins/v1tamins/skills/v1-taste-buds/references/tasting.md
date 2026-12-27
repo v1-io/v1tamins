@@ -33,15 +33,19 @@ reads first, the primary control, density, and tone. A change of colour alone
 is the same variant twice. When two variants come out alike, rebuild one from a
 different lead.
 
-Keep the content identical across variants, so the person compares looks and
-not copy.
+Keep the content and task identical across variants. Try the same long
+entry or busy state in each. A cleaner design that dropped a required
+fact needs that fact back before comparison.
 
 ## 2. Build the smallest surface that shows the look
 
 Build enough to judge the look: for a page, the first screen and one content
 section; for an app screen, the screen with real data; for a component, the
 component in its real surroundings. Meet contrast and narrow-width basics now.
-The full floor comes after the pick.
+The full floor comes after the pick. For a delegated choice, a temporary
+side-by-side comparison in the working file can be enough. Replace it
+with the chosen design after comparing the options. If no renderer is
+available, compare the implementations and say what remains unseen.
 
 Put the variants where the real thing will live:
 
