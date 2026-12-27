@@ -2,4 +2,4 @@
 "v1tamins": patch
 ---
 
-Teach Taste Buds to plan spacing, type and responsive behaviour for recurring UI elements and compare them across rendered screens.
+Taste Buds reuses design rules across screens, compares working variants even for a delegated pick, and checks whether people can find and use controls as content grows.

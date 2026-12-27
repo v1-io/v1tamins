@@ -14,8 +14,10 @@ project's own system produces advice the project cannot use.
 
 ## 2. Look in this order
 
-1. **The job.** Can the viewer find the main action or the main takeaway
-   within about five seconds? Is anything competing with it?
+1. **The job.** Can the viewer find the main action or takeaway within
+   about five seconds? If its position matters, check it against a known
+   viewport and its surrounding content. A full-page capture alone cannot
+   tell you whether it was initially visible.
 2. **Hierarchy.** What reads first, second, and third? Is that the right
    order for this audience?
 3. **Fit with the system.** Look for bypassed tokens and one-off versions of
@@ -23,8 +25,12 @@ project's own system produces advice the project cannot use.
    available screens, even when every value is on the scale. Flag differences
    in type, gaps, alignment or control sizes only when the role, state and
    available space call for the same treatment.
-4. **The floor.** Each line of the floor in the skill: states, sizes,
-   contrast, keyboard, motion, type, copy, semantics.
+4. **The floor.** Check each line of the floor in the skill. For controls,
+   look beyond label contrast. For example, how can someone locate an empty
+   input at rest? Compare the edge and fill with the surrounding surface.
+   If either makes the field distinct, a faint secondary line is fine.
+   Check a focus ring or selected mark against the colour it actually
+   touches. See [W3C on non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
 5. **Unmotivated elements.** For each element and visible string, say what it
    tells the viewer or lets them do. Note the ones with no answer. Then read
    [defaults.md](defaults.md). Note an entry only when neither the brief nor
@@ -38,7 +44,8 @@ A model looking at a screen tends to report faults that are not there. Hold
 each finding to this test: you can name the element, state what you observe,
 and say how the viewer is affected. Measure what can be measured: compute
 contrast from the colour values, read sizes and spacing from the computed
-styles. Drop a finding that rests on a general impression.
+styles. Separate an observed ambiguity from a guess about how a feature
+should work. Drop a finding that rests on a general impression.
 
 When the person gives two versions, compare them directly, side by side, and
 say which is better on each point. A direct comparison is more reliable than

@@ -1,41 +1,56 @@
 # Choosing rules for recurring UI
 
-Start with the relationship the viewer needs to see. Use the project's
-components and scale. If the project has no scale, choose one small set of
-values for the chosen direction. These examples illustrate decisions you can
-make offline. The links give background.
+Take one real example through the design. Trace a working component to
+the styles that give it meaning. Reuse a role before adding one. When two
+systems suggest different scales or grids, keep the project's. If there
+is none, choose one for the direction and use it throughout. The example
+below works offline. Its values belong to this example alone.
 
-## What belongs together?
+## Example: a radio host queues music
 
-Keep a label closer to its value than to the next label. Repeat the same
-gaps for peers. For example, a track list might put 4 px between title and
-artist and 16 px between tracks. Swap those gaps and the artist appears to
-belong to the next track, even though every value is on the scale.
+The host scans for the next track while controlling the one on air.
+Use the same track in the queue and in search to settle the rules.
+
+| Role | Shared rule | What can change |
+| --- | --- | --- |
+| Track title | The track row sets 16 px, weight 600, 22 px line height. | Wrap long names. A title heading the detail page can use the page heading style. |
+| Artist | The row uses the small gap (4 px) below the title. The list leaves the larger gap (16 px) between tracks. | Omit the artist and its gap together when unknown. |
+| Duration | Align the end of the time column. Use tabular digits. | When columns crowd the title, put duration beside the artist and let the pair wrap. |
+| Playback | Keep the playing title, state and playback control together, ahead of the queue on narrow screens. | Let the queue grow and scroll. On wide screens the player can sit alongside it. |
+
+Swap the two gaps and an artist appears to belong to the next track,
+even though every value is on the scale. Check the visible distances:
+padding on both rows can add to a list gap.
 See [Atlassian on proximity](https://atlassian.design/foundations/spacing/)
 and [Carbon on spacing](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview).
 
-## What should people recognise again?
+## What should change together?
 
-Reuse a track's title style when it appears in a second list, such as
-search results. On its own detail page the same title can be larger
-because it now heads the page. At the same density, reuse control padding
-and minimum row height. Let a row grow when text wraps. If an icon looks
-off centre, check the space inside its artwork before changing the whole row.
-See [Apple on hierarchy and larger text](https://developer.apple.com/design/human-interface-guidelines/layout)
-and [Fluent on alignment](https://fluent2.microsoft.design/layout).
+Trace what would change if track titles grew a size. Search and queue
+titles should follow. An unrelated status should stay put. Share a type
+style if appropriate, but keep track selectors off the status. Likewise a
+decorative divider and a field boundary can start with the same colour
+and need different contrast in a second theme. Use the project's tokens
+for their respective purposes.
+See [Fluent on token roles](https://fluent2.microsoft.design/design-tokens)
+and [Apple on hierarchy and larger text](https://developer.apple.com/design/human-interface-guidelines/layout).
 
-## How much needs to fit?
+## What changes when space runs out?
 
-On a task screen, try the shortest useful sequence with real content.
-If a frequent action follows a growing list, it can disappear as rows
-accumulate. Put it beside the information it acts on. Keep a final action
-that requires reading the whole list at the end.
-
-## What changes when the space changes?
-
-Line up the columns people compare. Pick the content width and gutters
-that keep those columns legible. Try a long real entry. Where the columns
-stop fitting, move secondary details beneath their label or show list and
-detail separately. Preserve the selected item and a way back to the list.
+Subtract navigation, gutters and fixed controls from the available space.
+Try a long title with its actual metadata in what remains. A separate
+24 px line for each duration costs 144 px across six rows. Reflow the
+short facts together where they fit. Let rows grow when text wraps or
+people enlarge it. If list and detail split into separate views, keep
+the selection and a way back.
 See [Ant Design on grids](https://ant.design/components/grid/) and
 [Material's adaptive layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive/canonical-layouts).
+
+## Does the control stay put?
+
+Try both “Play” and “Pause” with their status text. A full-width button
+can work on narrow screens. For a compact button, the two labels can
+share one grid cell. Keep the inactive label in the layout with
+`visibility: hidden`. A label with `display: none` contributes no width.
+Compare the button's bounds before and after activation and check that
+only the current action is visible and announced.
