@@ -18,9 +18,11 @@ project's own system produces advice the project cannot use.
    within about five seconds? Is anything competing with it?
 2. **Hierarchy.** What reads first, second, and third? Is that the right
    order for this audience?
-3. **Fit with the system.** Values that bypass tokens, one-off components
-   where a shared one exists, and spacing or type that breaks the neighbours'
-   pattern.
+3. **Fit with the system.** Look for bypassed tokens and one-off versions of
+   shared components. Compare equivalent elements within and across the
+   available screens, even when every value is on the scale. Flag differences
+   in type, gaps, alignment or control sizes only when the role, state and
+   available space call for the same treatment.
 4. **The floor.** Each line of the floor in the skill: states, sizes,
    contrast, keyboard, motion, type, copy, semantics.
 5. **Unmotivated elements.** For each element and visible string, say what it

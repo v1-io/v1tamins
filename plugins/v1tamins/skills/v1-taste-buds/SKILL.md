@@ -93,8 +93,11 @@ Design with the real content, including its worst cases: a long name, an empty
 list, a very large number. Mark any value you had to assume.
 
 For a web page, name what the viewer needs to see or use on the first screen.
-Open task and reference surfaces on the controls, data, or content people came
-for. Use a hero when it helps someone understand an offer or decide what to do.
+On a Do surface, start narrow. Identify the action and the facts people
+need together. Estimate their combined height with navigation, repeated
+rows and wrapped text before choosing the density. Open reference surfaces
+on the content people came for. Use a hero when it helps someone understand
+an offer or decide what to do.
 When comparing variants, vary what leads while keeping the essential content
 or action easy to find.
 
@@ -143,13 +146,23 @@ Show the preview and stop for the person's pick unless one of these applies:
 
 ## 4. Plan, then build
 
-Write a short plan before code:
+For web UI, look for examples of recurring elements in the project or
+chosen variant. Read [design-rules.md](references/design-rules.md) when
+starting from scratch or when a rule for grouping, type, density or layout
+is missing. Fill only the gaps.
+
+Before coding the result, write a short plan for the work in scope:
 
 - **Tokens:** 4 to 6 named colours with their values, the type families and
   their roles, and the spacing and radius scale. In an existing system, list
   the tokens and components you will use.
-- **Layout:** the main arrangement at narrow and wide sizes, in words or an
-  ASCII sketch.
+- **Recurring elements:** name the shared style or component for each role.
+  Where you need a new rule, give the type size, weight and line height,
+  gaps within and between groups, or row padding and minimum height as
+  relevant. Reuse the rule wherever the role recurs.
+- **Layout:** sketch or describe the narrow and wide arrangements, including
+  shared edges, gutters and width limits. Say what moves, wraps or collapses
+  as space runs out and how the main action or takeaway stays available.
 - **Focus:** the one memorable element (Decide), the primary task path (Do), or
   the reading order (Understand).
 
@@ -158,9 +171,10 @@ typefaces, and imagery treatment. Mark any inferred choices. Use verified
 assets and report gaps. Check the rendered result against the brand note
 alongside the brief and layout.
 
-Review the plan once against the brief. Revise any part that would suit a
-similar project unchanged. Put the expression in one element and keep
-everything around it quiet. Then build, to the floor.
+Review the plan once against the brief. Make the composition, imagery and
+emphasis specific to the subject. Keep familiar controls and navigation
+predictable. Put the expression in one element and keep everything around
+it quiet. Then build, to the floor.
 
 ## The floor
 
@@ -203,11 +217,22 @@ about 375 px and 1440 px wide, plus 320 px for overflow. Capture only the
 surface you are working on. Ask before you capture a page that shows another
 person's data.
 
-For whole pages, inspect the first screen and scroll through the later
-sections at normal viewport height on narrow and wide screens. Check that
-sticky UI leaves content visible and the visual hierarchy holds as you scroll.
+For whole pages, check the first screen against step 2 at normal viewport
+height on narrow and wide screens. If an action needed there falls out of
+view, move it closer to its context or reduce repeated padding. Keep text
+and targets usable. Scroll through the later sections and check that
+sticky UI leaves content visible and the visual hierarchy holds.
 Check that each image keeps its subject visible and overlaid text legible at
 the intended crops.
+
+For repeated UI, compare the changed element with its equivalent on a
+neighbouring screen when one exists. Also check peers within the screen.
+Match the viewport width and state for each comparison. Check type, grouping,
+alignment and control sizes against the plan. Measure differences with
+computed styles and element bounds where available. If the layout changes,
+also inspect an intermediate width near the transition with long content.
+Keep differences explained by the task, state or available space. Fix
+unexplained drift at its source and recheck both examples.
 
 When the change adds a screen or a flow and a browser is available, hand the
 walk-through to a fresh subagent running `v1-reviewing-usability` in its
