@@ -1,5 +1,11 @@
 # v1tamins
 
+## 0.27.3
+
+### Patch Changes
+
+- 21c8bad: Taste Buds reuses design rules across screens, compares working variants even for a delegated pick, and checks whether people can find and use controls as content grows.
+
 ## 0.27.2
 
 ### Patch Changes
