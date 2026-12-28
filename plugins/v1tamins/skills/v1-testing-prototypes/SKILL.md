@@ -181,7 +181,7 @@ As a practical heuristic, when several consecutive target users understand the v
 - Asking users what to build before showing a concrete solution.
 - Treating focus-group consensus as product evidence.
 - Letting the facilitator explain confusing parts of the prototype.
-- Promoting a prototype test into an E2E test. Use `v1-e2e-testing` for built product flows.
+- Promoting a prototype test into an E2E test. Write E2E tests against built product flows.
 - Shipping because users were polite. Look for behavior, pull, and task success.
 
 ## Chaining
@@ -189,4 +189,3 @@ As a practical heuristic, when several consecutive target users understand the v
 - Use `v1-interview-me` first when the idea is too vague to define a prototype objective.
 - Use `v1-prd` after prototype evidence supports a build decision.
 - Use `v1-strategy-review` when the prototype test raises broader product or business tradeoffs.
-- Use `v1-e2e-testing` after the prototype becomes implemented product behavior.

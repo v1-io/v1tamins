@@ -8,7 +8,7 @@ application's HTTP/API behavior is correct. Existing listeners are rejected.
 
 Usage:
     # Single server
-    python scripts/with_server.py --server "npm run dev" --port 5173 -- python automation.py
+    python scripts/with_server.py --server "npm run dev" --port 5173 -- python interact.py <run-dir>
     python scripts/with_server.py --server "npm start" --port 3000 -- python test.py
 
     # Multiple servers

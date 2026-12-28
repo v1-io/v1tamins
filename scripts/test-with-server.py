@@ -16,7 +16,7 @@ from unittest.mock import patch, call, Mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
-HELPER = ROOT / "plugins/v1tamins/skills/v1-e2e-testing/scripts/with_server.py"
+HELPER = ROOT / "plugins/v1tamins/skills/v1-prove-work/scripts/with_server.py"
 sys.dont_write_bytecode = True
 SPEC = importlib.util.spec_from_file_location("with_server", HELPER)
 helper = importlib.util.module_from_spec(SPEC)

@@ -12,7 +12,7 @@
 **Small, reusable skills for healthier AI-assisted development.**
 
 v1tamins is an open-source plugin for [Claude Code](https://claude.ai/code) and
-[Codex](https://openai.com/codex/). It packages 42 focused skills for planning,
+[Codex](https://openai.com/codex/). It packages 36 focused skills for planning,
 debugging, reviewing, shipping, research, documentation, and product work. Use
 one skill for a specific job or combine several into a repeatable workflow.
 
@@ -157,7 +157,6 @@ These common entry points cover much of the day-to-day work:
 | Turn a fuzzy request into clear requirements | [`/v1-interview-me`](plugins/v1tamins/skills/v1-interview-me/SKILL.md) |
 | Cut an oversized plan, diff, PR, skill, prompt, or architecture to the smallest useful scope | [`/v1-bare-bones`](plugins/v1tamins/skills/v1-bare-bones/SKILL.md) |
 | Debug an observable failure to a tested cause | [`/v1-debug`](plugins/v1tamins/skills/v1-debug/SKILL.md) |
-| Repair a failing test suite | [`/v1-fix-tests`](plugins/v1tamins/skills/v1-fix-tests/SKILL.md) |
 | Improve working but rough code | [`/v1-refine`](plugins/v1tamins/skills/v1-refine/SKILL.md) |
 | Review a branch or PR before merge | [`/v1-deep-review`](plugins/v1tamins/skills/v1-deep-review/SKILL.md) |
 | Open a PR or take it through CI to review readiness | [`/v1-land-pr`](plugins/v1tamins/skills/v1-land-pr/SKILL.md) |
@@ -176,10 +175,9 @@ These common entry points cover much of the day-to-day work:
 | Journey | Suggested chain |
 | --- | --- |
 | Idea to reviewed plan | `/v1-interview-me` → `/v1-strategy-review` → `/v1-bare-bones` → `/v1-prd` |
-| Bug to verified fix | `/v1-debug` → `/v1-write-tests` → `/v1-refine` → `/v1-deep-review` |
+| Bug to verified fix | `/v1-debug` (includes a regression test) → `/v1-refine` → `/v1-deep-review` |
 | Planned unit to mergeable PR | `/v1-implement-unit` (includes review and landing phases) |
 | PR review hand-off | `/v1-deep-review` → `/v1-address-review` → `/v1-land-pr` |
-| Learning loop | `/v1-goldpan` (includes compounding) → `/v1-docs-freshness` |
 
 These are useful paths, not a required framework. Start with the smallest skill
 that matches the job.
@@ -211,9 +209,6 @@ that matches the job.
 | --- | --- |
 | [`/v1-implement-unit`](plugins/v1tamins/skills/v1-implement-unit/SKILL.md) | One adequately planned unit needs implementation, review, and PR hand-off. |
 | [`/v1-debug`](plugins/v1tamins/skills/v1-debug/SKILL.md) | An observable problem needs a tested causal explanation. |
-| [`/v1-fix-tests`](plugins/v1tamins/skills/v1-fix-tests/SKILL.md) | A failing test suite needs systematic repair. |
-| [`/v1-write-tests`](plugins/v1tamins/skills/v1-write-tests/SKILL.md) | New or changed behavior needs focused unit tests. |
-| [`/v1-e2e-testing`](plugins/v1tamins/skills/v1-e2e-testing/SKILL.md) | Browser end-to-end tests need implementation or debugging. |
 | [`/v1-taste-buds`](plugins/v1tamins/skills/v1-taste-buds/SKILL.md) | A UI, page, component, slide, or diagram needs designing, restyling, or a visual critique, with variants to pick from when the look is open. |
 
 </details>
@@ -245,7 +240,7 @@ that matches the job.
 </details>
 
 <details>
-<summary><strong>Research, communicate, and compound</strong></summary>
+<summary><strong>Research and communicate</strong></summary>
 
 | Skill | Use it when |
 | --- | --- |
@@ -254,12 +249,9 @@ that matches the job.
 | [`/v1-autoresearch-skill`](plugins/v1tamins/skills/v1-autoresearch-skill/SKILL.md) | A measurable target needs an autonomous optimization loop. |
 | [`/v1-canon2skill`](plugins/v1tamins/skills/v1-canon2skill/SKILL.md) | Source material needs reusable skill ideas. |
 | [`/v1-skin-suit`](plugins/v1tamins/skills/v1-skin-suit/SKILL.md) | Draft from scratch, rewrite stiff prose, or set a natural writing style for a task. |
-| [`/v1-stickify`](plugins/v1tamins/skills/v1-stickify/SKILL.md) | Communication needs to be clearer and more memorable. |
 | [`/v1-md2docs`](plugins/v1tamins/skills/v1-md2docs/SKILL.md) | Markdown needs publishing as a formatted Google Doc. |
 | [`/v1-html-it`](plugins/v1tamins/skills/v1-html-it/SKILL.md) | A review, report, prototype, or explainer needs a self-contained HTML artifact. |
 | [`/v1-explainer-video`](plugins/v1tamins/skills/v1-explainer-video/SKILL.md) | A concept, process, or PR benefits from a narrated animated explanation. |
-| [`/v1-goldpan`](plugins/v1tamins/skills/v1-goldpan/SKILL.md) | Recent work needs scanning for lessons worth documenting. |
-| [`/v1-docs-freshness`](plugins/v1tamins/skills/v1-docs-freshness/SKILL.md) | Existing documentation needs synchronization with shipped behavior. |
 
 </details>
 
@@ -311,16 +303,10 @@ the selected skill before allowing a consequential action.
 
 ## Recommended companion: compound-engineering
 
-Some workflows can compose with [Every's compound-engineering
-plugin](https://github.com/EveryInc/compound-engineering-plugin):
-
-- `/v1-goldpan` depends on its session readers and `/ce-compound` writer.
-- `/v1-implement-unit` uses `/ce-work` when available and has a local fallback
-  when it is not.
-
-The packaged [companion guide](plugins/v1tamins/skills/v1-goldpan/references/companion.md)
-owns installation instructions and missing-dependency behavior. Installation is
-a separate action; source authoring or an audit does not install a companion.
+`/v1-implement-unit` uses `/ce-work` from [Every's compound-engineering
+plugin](https://github.com/EveryInc/compound-engineering-plugin) when it is
+available, and has a local fallback when it is not. Install the companion
+separately by following its own instructions; no v1tamins skill installs it.
 
 ## Repository map
 
