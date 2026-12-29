@@ -17,9 +17,9 @@ Use `/v1-catch-up` for a short visual recap of what changed since the user's las
 
 ## Building something new (idea → shipped)
 
-1. `/v1-interview-me` — office-hours questioning to flesh out an idea before planning. Hands off to `/v1-learning-from-customers` when the question is real demand, or `/v1-diagnosing-constraints` when a stuck process is the real problem.
-2. `/v1-prd` — turn the settled idea or ticket into requirements. `/v1-bare-bones` — strip an overscoped plan, diff, PR, skill, or architecture to the smallest useful version. `/v1-strategy-review` — challenge assumptions and ambition before committing.
-3. Build: `/v1-implement-unit` **(explicit)** takes one adequately planned ticket through isolated implementation, fresh review-board cycles, and a mergeable PR. For manual work, run `/v1-refine` before calling it done. For anything people see (UI, pages, components, slides, diagrams), `/v1-taste-buds` reads the existing design first, offers variants to pick from when the look is open, and can critique without editing.
+1. `/v1-interview-me` — office-hours questioning to flesh out an idea before planning. Also tests whether an idea has real demand and finds the bottleneck in a stuck process.
+2. `/v1-prd` — turn the settled idea or ticket into requirements. `/v1-bare-bones` — strip an overscoped plan, diff, PR, skill, or architecture to the smallest useful version.
+3. Build: implement directly, then run `/v1-refine` before calling it done. For anything people see (UI, pages, components, slides, diagrams), `/v1-taste-buds` reads the existing design first, offers variants to pick from when the look is open, and can critique without editing.
 4. Ship: `/v1-land-pr` **(explicit)** commits, pushes, and opens or reuses a
    PR, then follows CI through review readiness. `/v1-pr-description` writes
    a visual-first title and body. `/v1-prove-work` records browser evidence
@@ -32,29 +32,22 @@ Use `/v1-catch-up` for a short visual recap of what changed since the user's las
 - `/v1-address-review` — resolve review comments that already exist.
 - `/v1-phone-a-friend` **(explicit)** — propose one current OAuth-backed counterpart and wait for approval before launching it.
 
-## Diagnosing problems
+## Fixing and improving
 
-- `/v1-debug` — root-cause diagnosis of any observable expected-versus-actual gap (code or not).
-- `/v1-diagnosing-constraints` — Theory of Constraints when throughput, queues, or WIP are the problem.
-- `/v1-designing-habit-systems` — design or diagnose a habit, routine, or cadence that fails to stick.
-
-## Fixing and improving code
-
-- Broken: `/v1-debug` (failures with an unclear cause, including failing or flaky tests).
+- Broken: `/v1-debug` — root-cause diagnosis of any observable expected-versus-actual gap (code or not), including failing or flaky tests with an unclear cause.
 - Working but rough: `/v1-refine` (quality pass / deslop / hindsight rewrite on the diff or named files).
 
 ## Research and analysis
 
 - `/v1-figure-it-out` — check the deciding facts behind an ambiguous request or claim and prepare a reply or next move.
 - `/v1-deep-research` — multi-source research report. `/v1-autoresearch-skill` **(explicit)** — autonomous optimize-measure-keep loop against a measurable target.
-- `/v1-learning-from-customers` — demand evidence and discovery. `/v1-testing-prototypes` — user tests for prototypes.
 - `/v1-reviewing-data-graphics` — audit charts and dashboards. `/v1-reviewing-usability` — review a UI or flow for user error.
 
 ## Communicating and documenting
 
 - `/v1-skin-suit` — draft or lightly edit natural prose for its reader and channel while preserving meaning and requested voice.
 
-- `/v1-html-it` — self-contained HTML page, report, or interactive PR walkthrough. `/v1-md2docs` **(explicit)** — markdown to Google Doc.
+- `/v1-html-it` — self-contained HTML page, report, or interactive PR walkthrough.
 - `/v1-explainer-video` — narrated animated explanation of a concept, process, or PR using your available renderer and speech provider.
 
 ## Working on skills and prompts

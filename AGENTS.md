@@ -49,9 +49,9 @@ Declare `policy.invocation_posture` in each skill's `agents/openai.yaml`:
   `SKILL.md`.
 
 Declare `policy.side_effects` for external writes, Git remote changes, peer
-launches, or browser capture. Keep orchestration entry points `v1-implement-unit`,
-`v1-review-board`, and `v1-land-pr` explicit. Child routing does not
-open a parent workflow. There is no supported `agent-only` posture.
+launches, or browser capture. Keep orchestration entry points `v1-review-board`
+and `v1-land-pr` explicit. Child routing does not open a parent workflow.
+There is no supported `agent-only` posture.
 
 ## Contribution workflow
 

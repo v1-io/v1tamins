@@ -139,17 +139,16 @@ Before finalizing, ask:
 
 ## Chaining
 
-- Use `v1-testing-prototypes` when the goal is to plan or synthesize live user sessions.
 - Use `v1-reviewing-data-graphics` for charts, quantitative dashboards, and metric displays.
 - Use `v1-debug` when the confusing interaction has already produced a production failure, support incident, or reproducible bug.
 - Use `v1-prd` after the review reveals requirements, states, or edge cases that must be specified.
 
 ## When Not To Use This Skill
 
-- Do not use for live prototype-test planning or synthesis; use `v1-testing-prototypes`.
+- Do not use to plan or synthesize live user sessions.
 - Do not use for chart or metrics truthfulness reviews unless the main issue is interaction; use `v1-reviewing-data-graphics`.
 - Do not use for production bug root-cause work; use `v1-debug`.
-- Do not use for broad product viability or customer-demand questions; use `v1-learning-from-customers` or `v1-strategy-review`.
+- Do not use for broad product viability or customer-demand questions.
 
 ## Examples
 

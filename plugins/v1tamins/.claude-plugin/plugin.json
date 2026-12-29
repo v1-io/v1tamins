@@ -20,17 +20,12 @@
     "code-review",
     "pr-description",
     "pull-requests",
-    "testing",
     "documentation",
     "product-discovery",
-    "customer-discovery",
-    "jobs-to-be-done",
     "skill-development",
     "html-artifacts",
     "data-visualization",
     "usability",
-    "interaction-review",
-    "constraints",
-    "operations"
+    "interaction-review"
   ]
 }

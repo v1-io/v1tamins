@@ -12,7 +12,7 @@
 **Small, reusable skills for healthier AI-assisted development.**
 
 v1tamins is an open-source plugin for [Claude Code](https://claude.ai/code) and
-[Codex](https://openai.com/codex/). It packages 36 focused skills for planning,
+[Codex](https://openai.com/codex/). It packages 29 focused skills for planning,
 debugging, reviewing, shipping, research, documentation, and product work. Use
 one skill for a specific job or combine several into a repeatable workflow.
 
@@ -174,9 +174,8 @@ These common entry points cover much of the day-to-day work:
 
 | Journey | Suggested chain |
 | --- | --- |
-| Idea to reviewed plan | `/v1-interview-me` → `/v1-strategy-review` → `/v1-bare-bones` → `/v1-prd` |
+| Idea to reviewed plan | `/v1-interview-me` → `/v1-bare-bones` → `/v1-prd` |
 | Bug to verified fix | `/v1-debug` (includes a regression test) → `/v1-refine` → `/v1-deep-review` |
-| Planned unit to mergeable PR | `/v1-implement-unit` (includes review and landing phases) |
 | PR review hand-off | `/v1-deep-review` → `/v1-address-review` → `/v1-land-pr` |
 
 These are useful paths, not a required framework. Start with the smallest skill
@@ -192,12 +191,9 @@ that matches the job.
 | [`/v1-catch-up`](plugins/v1tamins/skills/v1-catch-up/SKILL.md) | You want a short visual recap of session outcomes and decisions that need you. |
 | [`/v1-what-next`](plugins/v1tamins/skills/v1-what-next/SKILL.md) | The thread has paused and needs a clear next move, batched run, or cold-handoff brief. |
 | [`/v1-interview-me`](plugins/v1tamins/skills/v1-interview-me/SKILL.md) | An idea, ticket, or feature request needs structured questions before implementation. |
-| [`/v1-strategy-review`](plugins/v1tamins/skills/v1-strategy-review/SKILL.md) | A plan, PRD, or direction needs a strategic challenge. |
 | [`/v1-bare-bones`](plugins/v1tamins/skills/v1-bare-bones/SKILL.md) | A plan, diff, PR, skill, prompt, or architecture needs stripping to its smallest useful scope. |
 | [`/v1-shared-language`](plugins/v1tamins/skills/v1-shared-language/SKILL.md) | A team or codebase needs one clear domain vocabulary. |
 | [`/v1-prd`](plugins/v1tamins/skills/v1-prd/SKILL.md) | A feature request needs a product requirements document. |
-| [`/v1-learning-from-customers`](plugins/v1tamins/skills/v1-learning-from-customers/SKILL.md) | Customer discovery needs planning, audit, or synthesis. |
-| [`/v1-testing-prototypes`](plugins/v1tamins/skills/v1-testing-prototypes/SKILL.md) | Prototype sessions need a test plan or evidence synthesis. |
 | [`/v1-reviewing-usability`](plugins/v1tamins/skills/v1-reviewing-usability/SKILL.md) | A UI or flow needs a usability review. |
 
 </details>
@@ -207,7 +203,6 @@ that matches the job.
 
 | Skill | Use it when |
 | --- | --- |
-| [`/v1-implement-unit`](plugins/v1tamins/skills/v1-implement-unit/SKILL.md) | One adequately planned unit needs implementation, review, and PR hand-off. |
 | [`/v1-debug`](plugins/v1tamins/skills/v1-debug/SKILL.md) | An observable problem needs a tested causal explanation. |
 | [`/v1-taste-buds`](plugins/v1tamins/skills/v1-taste-buds/SKILL.md) | A UI, page, component, slide, or diagram needs designing, restyling, or a visual critique, with variants to pick from when the look is open. |
 
@@ -222,8 +217,6 @@ that matches the job.
 | [`/v1-deep-review`](plugins/v1tamins/skills/v1-deep-review/SKILL.md) | A PR or branch needs review for merge risk and maintainability. |
 | [`/v1-review-board`](plugins/v1tamins/skills/v1-review-board/SKILL.md) | A PR needs a parallel, read-only multi-agent review and one finding ledger. |
 | [`/v1-reviewing-data-graphics`](plugins/v1tamins/skills/v1-reviewing-data-graphics/SKILL.md) | Charts, dashboards, or metrics need an integrity and clarity review. |
-| [`/v1-diagnosing-constraints`](plugins/v1tamins/skills/v1-diagnosing-constraints/SKILL.md) | A queue, process, or team needs its throughput constraint identified. |
-| [`/v1-designing-habit-systems`](plugins/v1tamins/skills/v1-designing-habit-systems/SKILL.md) | A habit, routine, or cadence needs design or diagnosis. |
 
 </details>
 
@@ -249,7 +242,6 @@ that matches the job.
 | [`/v1-autoresearch-skill`](plugins/v1tamins/skills/v1-autoresearch-skill/SKILL.md) | A measurable target needs an autonomous optimization loop. |
 | [`/v1-canon2skill`](plugins/v1tamins/skills/v1-canon2skill/SKILL.md) | Source material needs reusable skill ideas. |
 | [`/v1-skin-suit`](plugins/v1tamins/skills/v1-skin-suit/SKILL.md) | Draft from scratch, rewrite stiff prose, or set a natural writing style for a task. |
-| [`/v1-md2docs`](plugins/v1tamins/skills/v1-md2docs/SKILL.md) | Markdown needs publishing as a formatted Google Doc. |
 | [`/v1-html-it`](plugins/v1tamins/skills/v1-html-it/SKILL.md) | A review, report, prototype, or explainer needs a self-contained HTML artifact. |
 | [`/v1-explainer-video`](plugins/v1tamins/skills/v1-explainer-video/SKILL.md) | A concept, process, or PR benefits from a narrated animated explanation. |
 
@@ -287,26 +279,19 @@ or `CLAUDE.md`). For example:
 ```
 
 There is no supported `agent-only` posture. Parent workflows such as
-`/v1-implement-unit`, `/v1-review-board`, and `/v1-land-pr` stay
-explicit even when their child skills are available for implicit use.
+`/v1-review-board` and `/v1-land-pr` stay explicit even when their child
+skills are available for implicit use.
 
-Some skills can push Git changes, publish documents, launch peer agents, record
-browser proof, or update external systems. Their metadata records those side
-effects, but metadata does not replace user approval or host permissions. Read
-the selected skill before allowing a consequential action.
+Some skills can push Git changes, launch peer agents, record browser proof, or
+update external systems. Their metadata records those side effects, but
+metadata does not replace user approval or host permissions. Read the selected
+skill before allowing a consequential action.
 
 > [!WARNING]
 > `/v1-land-pr` can keep a new pull request in draft while it runs CI and
 > review hand-off, then mark it ready for review. It does not merge the PR or
 > update an external tracker unless the repository has a configured tracker and
 > the user explicitly requests that hand-off.
-
-## Recommended companion: compound-engineering
-
-`/v1-implement-unit` uses `/ce-work` from [Every's compound-engineering
-plugin](https://github.com/EveryInc/compound-engineering-plugin) when it is
-available, and has a local fallback when it is not. Install the companion
-separately by following its own instructions; no v1tamins skill installs it.
 
 ## Repository map
 

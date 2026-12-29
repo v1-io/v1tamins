@@ -173,7 +173,7 @@ framing. If they disagree, note the alternative framing as an open question.
 |----------|-------|------------------------------|
 | **Current State** | What exists today | "What workaround exists now?" / "How is this handled today?" |
 | **Demand & Wedge** | Whether the idea has real pull and a narrow entry point | "What evidence do we already have?" / "Which uncertainty should customer learning resolve next?" |
-| **Throughput & Constraint** | Whether this should become a constraint diagnosis | "What system is stuck?" / "What symptom makes you suspect a bottleneck?" |
+| **Throughput & Constraint** | Which step limits what the whole system delivers | "What system is stuck?" / "What symptom makes you suspect a bottleneck?" |
 | **Constraints** | What limits the solution space | "What's the recovery story if this fails mid-operation?" / "What system invariants must we preserve?" |
 | **Users & Actors** | Who interacts and how | "Who cleans up when this goes wrong?" / "What's the worst thing a confused user could do?" |
 | **State & Data** | What changes and persists | "What happens to in-flight data if this deploys mid-operation?" / "What's the source of truth when systems disagree?" |
@@ -201,9 +201,8 @@ Risk & Priority. For full design, cover all relevant categories.
 - [ ] Evolution
 - [ ] Integration
 
-When the interview turns into customer discovery, prototype testing, constraint
-diagnosis, or PRD writing, switch skills instead of embedding that specialist
-workflow here.
+When the interview turns into PRD writing, switch to `v1-prd` instead of
+embedding that workflow here.
 
 ## 7. Avoid these question patterns
 
