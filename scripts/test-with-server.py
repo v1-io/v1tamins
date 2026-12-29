@@ -3,6 +3,7 @@
 
 import os
 import importlib.util
+import io
 from pathlib import Path
 import shlex
 import signal
@@ -27,6 +28,7 @@ SPEC.loader.exec_module(helper)
 class GroupSignalTests(unittest.TestCase):
     def test_cleanup_failure_does_not_skip_other_owned_groups(self):
         first, second, command = Mock(pid=12345), Mock(pid=12346), Mock(pid=12347)
+        first.stdout, second.stdout = io.BytesIO(), io.BytesIO()
         command.wait.return_value = 0
         denied = PermissionError("owned group still denied")
         signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -234,14 +236,71 @@ class ServerTests(unittest.TestCase):
             with socket.create_connection(("127.0.0.1", port), timeout=1):
                 pass
 
+    def test_closed_status_pipe_does_not_interrupt_cleanup(self):
+        port = self.free_port()
+        # Abandon the status stream only after the server is listening.
+        release = self.directory / "release"
+        command = [sys.executable, "-c",
+                   "import pathlib, sys, time\n"
+                   "pathlib.Path(sys.argv[1]).touch()\n"
+                   "for _ in range(100):\n"
+                   "    if pathlib.Path(sys.argv[2]).exists(): break\n"
+                   "    time.sleep(.02)", str(self.command_marker), str(release)]
+        argv = [sys.executable, "-u", str(HELPER), "--server", self.server_command(port),
+                "--port", str(port), "--timeout", "3", "--", *command]
+        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              stdin=subprocess.DEVNULL) as wrapper:
+            try:
+                deadline = time.monotonic() + 5
+                while not self.command_marker.exists() and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertTrue(self.command_marker.exists())
+                wrapper.stdout.close()
+                release.touch()
+                self.assertEqual(wrapper.wait(timeout=8), 0, wrapper.stderr.read())
+            finally:
+                release.touch()
+                if wrapper.poll() is None:
+                    wrapper.kill()
+        self.assert_port_closed(port)
+
+    def test_detached_listener_is_reported_without_killing_by_port(self):
+        port = self.free_port()
+        pidfile = self.directory / "detached.pid"
+        launch = (
+            "import subprocess, sys; "
+            "subprocess.Popen(sys.argv[1:], start_new_session=True, "
+            "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()"
+        )
+        server = shlex.join([sys.executable, "-c", launch, sys.executable,
+                             str(self.server_script), str(port), str(pidfile)])
+        result = self.run_helper([(server, port)])
+        self.assertTrue(self.command_marker.exists())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"port {port}", result.stderr)
+        self.assertIn("still", result.stderr)
+        # A different owner could have rebound this port. tearDown owns our fixture.
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            pass
+
     def test_failed_start_exits_promptly_without_running_test_command(self):
         port = self.free_port()
         started = time.monotonic()
-        result = self.run_helper([("exit 7", port)], timeout=4)
+        result = self.run_helper([("echo 'missing example setting' >&2; exit 7", port)], timeout=4)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.command_marker.exists())
         self.assertLess(time.monotonic() - started, 2)
         self.assertIn("7", result.stderr)
+        self.assertIn("missing example setting", result.stderr)
+
+    def test_chatty_failed_start_shows_only_the_diagnostic_tail(self):
+        server = shlex.join([sys.executable, "-c",
+                             "print('start-marker' + 'x' * 200000 + 'end-marker'); raise SystemExit(9)"])
+        result = self.run_helper([(server, self.free_port())])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("end-marker", result.stderr)
+        self.assertNotIn("start-marker", result.stderr + result.stdout)
+        self.assertLess(len(result.stderr), 4300)
 
     def test_later_failed_start_cleans_up_an_already_started_server(self):
         first, second = self.free_port(), self.free_port()

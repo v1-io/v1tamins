@@ -2,9 +2,9 @@
 """
 Start one or more servers, wait for them to be ready, run a command, then clean up.
 
-Requires POSIX process groups (macOS/Linux). Each server command must stay in
-the foreground; readiness means a local TCP connection succeeds, not that the
-application's HTTP/API behavior is correct. Existing listeners are rejected.
+Requires POSIX process groups (macOS/Linux). Keep server children in the
+foreground group. Readiness checks only TCP. Occupied ports are rejected.
+A listener that survives cleanup is reported without signaling it by port.
 
 Usage:
     # Single server
@@ -25,6 +25,23 @@ import sys
 import argparse
 import os
 import signal
+import threading
+
+
+def report(message, *, file=None):
+    """A closed output pipe must never prevent group cleanup."""
+    try:
+        print(message, file=file, flush=True)
+    except OSError:
+        pass
+
+
+def drain_startup_output(stream, tail):
+    # Always drain so a chatty server cannot fill a pipe. Keep only the last
+    # 4 KiB for startup failures, even if the recording runs for hours.
+    with stream:
+        while chunk := stream.read(4096):
+            tail[:] = (tail + chunk)[-4096:]
 
 
 def port_is_open(port):
@@ -126,12 +143,12 @@ def main():
         args.command = args.command[1:]
 
     if not args.command:
-        print("Error: No command specified to run")
+        report("Error: No command specified to run")
         sys.exit(1)
 
     # Parse server configurations
     if len(args.servers) != len(args.ports):
-        print("Error: Number of --server and --port arguments must match")
+        report("Error: Number of --server and --port arguments must match")
         sys.exit(1)
 
     servers = []
@@ -164,32 +181,40 @@ def main():
             check_interrupted()
             if port_is_open(server["port"]):
                 raise RuntimeError(f"Port {server['port']} already has a listener; server was not launched")
-            print(f"Starting server {i+1}/{len(servers)}: {server['cmd']}")
+            report(f"Starting server {i+1}/{len(servers)} on port {server['port']}")
 
             # Use shell=True to support commands with cd and &&.
-            # Discard stdout/stderr so a chatty server can't fill its pipe
-            # buffer and block. Switch to inherited streams or a log file if
-            # output is needed for debugging.
             process = subprocess.Popen(
                 server["cmd"],
                 shell=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                bufsize=0,
                 start_new_session=True,
             )
             server_processes.append(process)
+            tail = bytearray()
+            reader = threading.Thread(
+                target=drain_startup_output, args=(process.stdout, tail), daemon=True
+            )
+            reader.start()
+            report(f"Waiting for server on port {server['port']}...")
+            try:
+                wait_for_server(process, server["port"], args.timeout, check_interrupted)
+            except RuntimeError:
+                # A detached child may still have the write end open.
+                reader.join(timeout=0.2)
+                if tail:
+                    report(bytes(tail).decode(errors="replace").rstrip(), file=sys.stderr)
+                raise
 
-            # Wait for this server to be ready
-            print(f"Waiting for server on port {server['port']}...")
-            wait_for_server(process, server["port"], args.timeout, check_interrupted)
+            report(f"Server ready on port {server['port']}")
 
-            print(f"Server ready on port {server['port']}")
-
-        print(f"\nAll {len(servers)} server(s) ready")
+        report(f"\nAll {len(servers)} server(s) ready")
 
         # Run the command
         check_interrupted()
-        print(f"Running: {' '.join(args.command)}\n")
+        report("Running the requested command...")
         command_process = subprocess.Popen(args.command, start_new_session=True)
         while True:
             check_interrupted()
@@ -200,24 +225,38 @@ def main():
                 pass
 
     except (OSError, RuntimeError) as error:
-        print(f"Error: {error}", file=sys.stderr)
+        report(f"Error: {error}", file=sys.stderr)
     except KeyboardInterrupt:
         exit_status = 130
 
     finally:
         cleanup_error = None
         try:
-            print(f"\nStopping {len(server_processes)} server(s)...")
+            report(f"\nStopping {len(server_processes)} server(s)...")
             for process in [command_process, *reversed(server_processes)]:
                 if process is None:
                     continue
                 try:
                     stop_process_group(process)
-                    print(f"Process group {process.pid} stopped")
+                    report(f"Process group {process.pid} stopped")
                 except OSError as error:
-                    print(f"Error stopping process group {process.pid}: {error}", file=sys.stderr)
+                    report(f"Error stopping process group {process.pid}: {error}", file=sys.stderr)
                     if cleanup_error is None:
                         cleanup_error = error
+            # A supervisor can start a listener in a separate process group.
+            # Only signal owned groups. A port alone never proves ownership.
+            for port in args.ports[:len(server_processes)]:
+                deadline = time.monotonic() + 1
+                while port_is_open(port):
+                    if time.monotonic() >= deadline:
+                        report(
+                            f"Error: port {port} still accepts connections after cleanup. "
+                            "Check the server supervisor for detached children.",
+                            file=sys.stderr,
+                        )
+                        exit_status = exit_status or 1
+                        break
+                    time.sleep(0.05)
         finally:
             for signum, handler in previous_handlers.items():
                 signal.signal(signum, handler)

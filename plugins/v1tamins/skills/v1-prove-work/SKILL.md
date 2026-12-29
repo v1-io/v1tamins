@@ -161,10 +161,16 @@ SKILL_DIR="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-prove-work scri
   -- "$PYTHON" "$RUN_DIR/interact.py" "$RUN_DIR"
 ```
 
-The helper needs macOS or Linux and a server command that stays in the
-foreground. Repeat `--server` and `--port` for each extra server. It refuses a
-port already in use and stops everything it started when the script ends. An
-open port does not prove the page works, so keep the script's own assertions.
+Use a foreground server on macOS or Linux. Repeat `--server` and `--port` for
+each extra server. The helper refuses occupied ports. Keep the script's page
+assertions because a TCP connection only proves a listener is present.
+
+The helper stops the process groups it starts. Avoid supervisors that detach
+children into other groups. If a port still accepts connections after cleanup,
+the helper reports it and exits unsuccessfully. Check the supervisor before
+retrying. Never kill a process solely because it owns that port. On startup
+failure the helper shows up to 4 KiB of recent server output. Keep logs local
+and redact sensitive values before sharing.
 
 If the script fails, read the error output. Common issues:
 - **Selector not found** -> Take a screenshot first to inspect the page, then adjust selectors
