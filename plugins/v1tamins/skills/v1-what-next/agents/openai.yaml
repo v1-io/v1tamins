@@ -1,6 +1,6 @@
 interface:
   display_name: "What Next"
-  short_description: "Verify live state and recommend the next move, batched run, or cold-handoff brief."
+  short_description: "Check what is true now and recommend the one move that matters most."
   default_prompt: "Use $v1-what-next to tell me what we should work on next."
 
 policy:

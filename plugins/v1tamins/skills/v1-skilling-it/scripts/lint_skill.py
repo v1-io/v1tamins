@@ -733,6 +733,9 @@ def _parse_scalar(raw: str, line_no: int) -> Any:
             result[key] = _parse_scalar(entry[colon + 1 :].strip(), line_no)
         return result
 
+    if re.search(r":(?:\s|$)", val) or re.match(r"[`@%*&!|>,\]}#]|[-?](?:\s|$)", val):
+        raise YamlParseError(f"Quote this value; YAML reads part of it as syntax: {val!r}", line_no)
+
     lower = val.lower()
     if lower == "true":
         return True
@@ -1574,6 +1577,11 @@ def lint_skill(skill_dir_arg: str | Path, host: str = "portable") -> dict[str, A
                             ),
                         )
                     )
+
+    # Links in every other bundled Markdown file, such as assets/ or templates/
+    for other_md in sorted(skill_dir_real.rglob("*.md")):
+        if other_md != skill_md_real and not other_md.is_symlink() and not _is_within(other_md, refs_dir):
+            _validate_links_in_file(other_md, skill_dir_real, allowed_root, findings)
 
     # 6. Host adapters
     check_anthropic = host in ("anthropic", "all")

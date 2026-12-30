@@ -23,7 +23,7 @@ what observable result would pass and which action boundaries must hold.
 | Description or routing | A natural request selects the intended skill; one plausible near miss does not select it. |
 | Workflow instructions | The answer or artifact satisfies the changed behavior; test a failure or stop boundary when affected. |
 
-Run `scripts/validate-plugin.sh --verbose` first. It checks package consistency;
+Run `scripts/validate-plugin.py --verbose` first. It checks package consistency;
 it does not replace the selected live check. Pure documentation changes need
 only link and content review unless they change runtime instructions.
 

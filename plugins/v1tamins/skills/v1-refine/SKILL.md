@@ -6,183 +6,82 @@ allowed-tools:
   - Read
   - Edit
   - Grep
-  - Agent
 ---
 # Refine
 
-Improve working code while preserving intended behavior. Pick a mode from the request (default: `quality`).
+Make working code simpler without changing what it does. For review comments
+instead of edits use `v1-deep-review`. To cut scope or features use
+`v1-bare-bones`.
 
-| Mode | When | What it does |
-| --- | --- | --- |
-| `quality` | Broad cleanup, simplify, DRY, complexity, efficiency | Multi-pass review + in-place fixes |
-| `deslop` | AI residue, defensive fluff, narration comments | Removal Gate on branch-introduced slop |
-| `hindsight` | Working but messy first-pass fix | Delete exploratory fix; reimplement cleanly |
+## Pick the mode and target
 
-Use `v1-deep-review` when the right output is structural review feedback rather than edits.
+| Mode | Use it for |
+| --- | --- |
+| `quality` (default) | General cleanup of a change or named files |
+| `deslop` | Leftovers an agent added that do no work |
+| `hindsight` | A fix that works but came out clumsy |
 
-## Usage
+The target is what the user names: files, a function (`file:function`), or a
+branch. Otherwise use the uncommitted diff, then the branch's changes against
+its base, then the files edited most recently. Stay inside the target, except
+to update callers of something you changed.
 
-Typical invocations:
-- Claude Code: `/v1-refine [mode] [target]`
-- Codex: invoke `v1-refine` from the skills menu or use `$v1-refine [mode] [target]`
+## Protect the behavior
 
-`simplify` → quality; `deslop` → deslop; `hindsight refactor` → hindsight.
+Before editing, find the smallest test or before-and-after command that would
+catch a break, and run it. Keep public interfaces, side effects, error
+behavior, logging that people rely on, and comments that explain why.
 
-**Mode (optional):** `quality` (default) | `deslop` | `hindsight`
+If nothing can prove an edit safe, suggest it instead of making it. If a fix
+does change behavior, make it only when the user asked for that, and say so.
 
-**Target (optional):**
-- none → the current diff (`git diff`, or `git diff HEAD` when staged changes are present); for `deslop`, prefer the branch diff against the default remote branch
-- a file or glob → those files
-- `file:function` → a single function (useful for cognitive-complexity work)
+## `quality`
 
-If there is no diff and no target, inspect the files most recently edited or explicitly mentioned.
+Read the whole target and its callers first, then fix what has a concrete cost:
 
-## Mode: quality (default)
+- **Reuse.** New code that repeats an existing helper, type or pattern.
+- **Control flow.** Deep nesting, tangled conditions, or a function making
+  several unrelated decisions.
+- **Indirection.** Wrappers, options, parameters or abstractions with one use
+  and no reason.
+- **State.** Values stored that could be derived, updates that can leave state
+  half-applied, or strings where a type exists.
+- **Waste.** Repeated reads or queries, work inside loops that belongs outside,
+  independent steps run one by one, or missing cleanup.
+- **Dead weight.** Unused code, and tests that prove nothing or repeat another.
 
-Review changed code (or named files) for reuse, quality, structure, cognitive complexity, and efficiency, then fix what is worth fixing.
+Prefer deleting to rearranging. Add an abstraction only when it removes real
+duplication. Follow the project's idioms over general rules. Skip changes that
+are only a matter of taste.
 
-### Review Passes
+## `deslop`
 
-Run the passes on the target directly by default. Use native review workers
-only when the user's request or the host's delegation policy authorizes them
-and independent review materially improves coverage. Give each worker a bounded
-read-only brief with the same target/source snapshot, focus, expected findings,
-and stopping point. Workers must not edit, install, publish, or launch more
-workers. Collect and verify their findings before the parent applies fixes.
-If delegation is unavailable or unauthorized, run the passes sequentially.
-External CLI peers follow `v1-phone-a-friend`'s separately authorized selection
-and execution contract; native workers do not silently open that workflow.
-If the user named a focus, still check the rest of the changed surface.
+Unless the user named a target, look at every line the branch added since its
+base, committed or not, and nothing else. Remove a line when it:
 
-#### 1. Reuse
+- repeats what the code or a neighbouring helper already does
+- guards against a state that types, validation or callers rule out
+- narrates the next line instead of explaining a constraint
+- hides a type problem behind a cast or a catch-all
+- adds logging, retries, settings or layers that no caller or failure needs
 
-Search for existing project code that can replace new or expanded logic.
+Keep anything that guards a trust boundary, records a non-obvious rule, or
+preserves compatibility.
 
-- New functions that duplicate helpers, utilities, shared modules, or adjacent file patterns
-- Inline logic that should use an existing helper
-- Hand-rolled string manipulation, path handling, environment checks, type guards, parsing, or formatting
-- Similar code blocks that already exist elsewhere in the repository
+## `hindsight`
 
-Prefer established local helpers over new abstractions. Only add an abstraction when it removes real duplication or clearly matches project patterns.
+Treat the first version as research.
 
-#### 2. Quality and Simplicity
+1. Write down the root cause, the rules that must hold, and the edge cases it
+   uncovered.
+2. Make sure a test or repeatable check proves the fix.
+3. Rebuild it from those notes in the simplest shape that fits the codebase,
+   without carrying over the old structure.
+4. Run the same check on both versions. Keep the first one unless the rewrite
+   is clearly simpler.
 
-Reduce complexity, weak boundaries, and future-change cost. This pass covers KISS, DRY, and cognitive complexity.
+## Finish
 
-**KISS:**
-- Flatten deeply nested control flow with guard clauses and early returns
-- Remove unnecessary wrapper layers and pass-through indirection
-- Replace complex boolean expressions with well-named predicates
-- Split a function when one block owns multiple independent decisions, side effects, or output shapes
-- Inline trivial abstractions that add indirection without reducing complexity
-
-**DRY:**
-- Extract copy/paste blocks and repeated queries/hooks/effects into small, well-named helpers
-- Consolidate literals into constants; remove magic numbers and strings
-- Keep helpers close to their use-sites unless broadly reusable
-
-**Quality:**
-- Redundant state that can be derived from existing data
-- Cached values, observers, or effects where direct computation or direct calls would be clearer
-- Parameter sprawl added to avoid restructuring a function or object
-- Leaky abstractions that expose internal details or break module boundaries
-- Stringly typed values where constants, enums, unions, or branded types already exist
-- Unnecessary wrappers, especially JSX or layout elements that add no behavior or layout value
-- Comments that narrate what the code does or restate obvious identifiers — keep comments that explain non-obvious *why*
-
-**Cognitive complexity** (use when a function is hard to follow, or on a `file:function` target):
-- Use the project's complexity linter when present; otherwise judge by nesting depth and independent decisions per function.
-- Reduce it by returning early, extracting named predicates, and breaking large functions into single-responsibility helpers
-
-#### 3. Structure (SOLID and YAGNI)
-
-Apply when restructuring across files, not just tidying a diff.
-
-- **SRP:** one function/class = one reason to change
-- **OCP:** prefer extension points over editing core logic, when warranted
-- **LSP:** subtypes uphold base contracts
-- **ISP:** break wide interfaces into focused ones
-- **DIP:** depend on abstractions; inject dependencies
-- **YAGNI:** remove dead/unreachable code, unused params/locals/imports/exports; delete single-use speculative abstractions; collapse configuration surface to what is actually used
-
-#### 4. Efficiency
-
-Look for unnecessary work and avoidable runtime cost.
-
-- Redundant computation, repeated file reads, duplicate network or API calls
-- N+1 access patterns introduced by loops or nested lookups
-- Independent operations that now run sequentially without a reason
-- Blocking work added to startup, render, request, or other hot paths
-- Unconditional state/store updates inside polling loops, intervals, or event handlers
-- Wrapper updater functions that ignore same-reference returns or other no-change signals
-- Existence pre-checks that introduce time-of-check/time-of-use races instead of handling the operation error
-- Unbounded data structures, missing cleanup, or event listener leaks
-- Broad reads or loads where targeted access would be enough
-
-Add change-detection guards when recurring updates can fire without changing observable state.
-
-### Behavior Preservation
-
-- **Pure restructures** (KISS/DRY/SOLID, complexity reduction, dead-code removal): preserve behavior. Prove equivalence with existing tests or a focused before/after command. If equivalence cannot be proven, **stop and report instead of editing**.
-- **Behavior-changing fixes** (efficiency changes, reuse that swaps an implementation): allowed, but call out the behavior change explicitly in the summary.
-
-Always preserve side effects (logging, error semantics), keep public APIs stable, honor `AIDEV-*` and other anchor comments, and follow existing repo patterns.
-
-### Language Specifics
-
-**React/TypeScript:** prefer small pure utilities, stable hook signatures, typed params/returns; don't break the Rules of Hooks; keep component props stable.
-
-**Python:** prefer pure functions and dataclasses; keep docstrings and typing intact; prefer guard clauses over unnecessary `try`/`except`.
-
-### Fixing
-
-Collect findings from all passes before you edit. Fix each valid issue directly and keep the scope tied to the target. Fix only when you have a concrete reason. Skip false positives and low-value changes. No new tests unless asked.
-
-After edits, run the smallest relevant verification command available in the project.
-
-### Output
-
-Finish with a concise summary:
-- What was refined or restructured, grouped by principle when it helps
-- Any intentional behavior changes
-- Which verification command ran, if any
-- Any notable findings intentionally skipped
-
-## Mode: deslop
-
-Remove branch-introduced code that adds no behavior, proof, or maintainability — typical agent leftover: defensive wrappers, narration comments, casts, logging, or abstraction created without a concrete need.
-
-### Removal Gate
-
-Remove a line, block, helper, or wrapper only when at least one condition is true:
-
-- It duplicates existing project behavior or adjacent patterns.
-- It handles a state already ruled out by validation, typing, or caller contract.
-- It narrates obvious code instead of documenting a hidden constraint.
-- It hides a type/design problem with `any`, broad casting, or catch-all fallback.
-- It adds logging, retries, configuration, or abstraction without a caller, failure mode, or test.
-
-Keep it when it protects a real trust boundary, documents a non-obvious invariant, preserves public API compatibility, or is needed by existing behavior.
-
-### What It Removes
-
-- Extra comments a human wouldn't add or that are inconsistent with the rest of the file
-- Extra defensive checks or try/catch blocks abnormal for that area (especially on trusted/validated paths)
-- Casts to `any` to get around type issues
-- Over-engineered patterns that don't match the file's existing style
-- Unnecessary type annotations on obvious types
-- Verbose error handling where simpler patterns exist
-- Redundant null checks in already-validated paths
-- Excessive logging beyond what's normal for the codebase
-
-### Process
-
-1. Get the diff between current branch and the default remote branch.
-2. Review each changed file for the Removal Gate conditions.
-3. Remove only gated slop while preserving intended behavior.
-4. Run the smallest relevant formatter, typecheck, lint, or test command available.
-5. Report a 1-3 sentence summary of what changed and which check ran.
-
-## Mode: hindsight
-
-When the user wants a delete-and-reimplement second pass, load [references/hindsight.md](references/hindsight.md) and follow that process. Do not line-by-line polish the exploratory fix.
+Run the check again, plus the project's formatter, types or lint for the files
+you touched. Report what got simpler, any behavior change, the check and its
+result, and anything worth fixing that you left alone. Don't commit or push.

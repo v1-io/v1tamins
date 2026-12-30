@@ -17,27 +17,13 @@ jobs:
           node-version: 20
       - run: npm ci --no-audit --no-fund
       - name: Check plugin packaging
-        run: scripts/validate-plugin.sh
-      - name: Test invocation policy and portability checks
+        run: scripts/validate-plugin.py
+      - name: Run offline tests
         run: |
-          ruby scripts/test-check-skill-metadata.rb
-          ruby scripts/test-check-skill-assets.rb
-          python3 scripts/test-check-shared-portability.py
-      - name: Test shipped executable helpers offline
-        run: |
-          python3 scripts/test-peer-contract.py
-          python3 scripts/test-peer-boundary.py
-          python3 scripts/test-peer-manifest-races.py
-          python3 scripts/test-pr-description.py
-          python3 scripts/test-address-review.py
-          python3 scripts/test-pr-review-ops.py
-          python3 scripts/test-lint-skill.py
-          python3 scripts/test-skill-ops.py
-          python3 scripts/test-plugin-inventory.py
-          python3 scripts/test-resolve-skill-root.py
-          python3 scripts/test-ocr-pdf.py
-          bash scripts/test-peer-run.sh
-          python3 scripts/test-validate-report.py
+          for test in scripts/test-*.py; do
+            echo "== $test"
+            python3 "$test"
+          done
       - name: Check PR and commit text for blocked references
         if: github.event_name == 'pull_request'
         env:

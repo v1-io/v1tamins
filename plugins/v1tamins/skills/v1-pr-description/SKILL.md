@@ -8,72 +8,69 @@ allowed-tools:
 ---
 # Write a Visual-First PR Description
 
-Give reviewers a ten-second view of the change, evidence it works, and the
-consequences of merging. Draft by default. Use `v1-land-pr` to open a PR or
-prepare it for review.
+Give reviewers a ten-second view of the change, proof that it works, and what
+merging it risks. Return a draft unless the user asked you to update GitHub. Use
+`v1-land-pr` to open a PR or get it ready for review.
 
-## Verify the change
+## 1. Read the exact change
 
-Invoke `/v1-pr-description <PR_URL_or_NUMBER>` in Claude Code or
-`$v1-pr-description <PR_URL_or_NUMBER>` in Codex. Prefer the full PR URL.
-A bare number needs a GitHub CLI default repository, an explicit `GH_REPO`,
-or one unambiguous local remote repository. Without an argument, resolve
-the current branch's PR.
+Work from a checkout of the PR's repository. Use the PR the user named,
+preferably by full URL, or the current branch's PR.
 
-Run the bundled [generate.sh](generate.sh) with Bash from the matching checkout.
-Use [resolve-skill-root.sh](../../scripts/resolve-skill-root.sh) from the
-loaded plugin with `v1-pr-description generate.sh`. Stop if unavailable. The helper requires Git, `gh`,
-and `jq`. It resolves the PR in its base repository, checks that a local
-remote maps to that host and repository, and compares local `HEAD` with
-the PR head SHA. It resolves the live base commit from the Git ref API,
-rechecks the repository identity, and requires a successful fetch of the
-same commit. The PR metadata's `baseRefOid` can be historical.
+```bash
+gh pr view <pr-url> --json number,url,title,body,baseRefName,headRefName,headRefOid,commits
+git remote -v | sed -E 's#//[^/@]*@#//#'   # hides any saved token
+git fetch --no-tags <base-remote> "refs/heads/<base-branch>"
+git rev-parse FETCH_HEAD HEAD
+gh api --hostname <host> "repos/<owner>/<repo>/git/ref/heads/<base-branch>" --jq .object.sha
+```
 
-Use the helper's exit 0 and its reported base and head SHAs to inspect the
-actual diff and commit range. Exit 2 means the diff context could not be
-verified. Stop and report the reason. If verifying manually, apply the same
-identity and exact-SHA checks before using a local diff. Cached tracking
-refs cannot substitute for a failed fetch.
+Take the host, owner and repository from the PR URL, and fetch from the remote
+whose URL points there. In a fork that is usually `upstream`, not `origin`.
+Before trusting a local diff, confirm that:
 
-When `v1-land-pr` requests a draft for a new PR, verify the intended base
-repository, branch, and live commit and the exact head to be submitted.
-Use those revisions to draft locally and return the title and body for the
-caller to create the PR.
+- local `HEAD` equals `headRefOid`;
+- `FETCH_HEAD` equals the live base commit from the API. Don't use the PR's
+  `baseRefOid`, which can be out of date.
 
-Read the existing PR body, relevant diff hunks, commit intent, repository
-guidance, PR template, and available validation. Preserve the selected
-template's headings and required fields, plus accurate checklist state,
-reviewer notes, linked tickets, and required wording. Fit the visual,
-evidence, and merge consequences into the template's structure. Correct
-stale claims against the verified diff.
+If either differs or the fetch fails, stop and say which. Cached branches such
+as `origin/main` are not a substitute. When both match, use those two SHAs:
 
-## Draft the title and body
+```bash
+git diff --stat <base-sha>...<head-sha>
+git diff <base-sha>...<head-sha>
+git log --oneline <base-sha>..<head-sha>
+```
 
-Keep the title concise and specific. Preserve required issue keys and follow
-the repository's title conventions.
+When `v1-land-pr` asks for a draft before the PR exists, confirm the base
+repository, branch and live commit plus the exact head to be submitted, then
+return the title and body to it.
 
-Use these three headings in order when the repository supplies no template.
+Also read the current PR body, the repository's PR template and guidance, and
+the checks that were run.
+
+## 2. Draft
+
+Keep the title short and specific, with any required issue key and the
+repository's title style.
+
+If there is a template, keep its headings, required fields and wording. Always
+keep accurate checklist state, reviewer notes and linked tickets, and correct
+claims the diff no longer supports. Without a template, use these three headings.
 
 ### `## Summary`
 
-Pair one or two crisp sentences with the smallest visual that makes the
-change obvious in ten seconds. Choose the representation that fits the diff.
+One or two sentences beside the smallest visual that makes the change obvious.
+Don't list every file or retell the implementation.
 
 | Change | Visual |
 | --- | --- |
 | Logic or branching | Pseudocode |
-| Runtime control flow | Call tree |
-| UI composition | Component tree |
+| Control flow | Call tree |
+| UI structure | Component tree |
 | File layout or refactor | Shallow file tree |
-| Before/after structure | Small structural `diff` sketch |
+| Before and after | Small `diff` sketch |
 | Interaction or data flow | Small Mermaid diagram |
-
-Keep the visual next to the summary sentences. Avoid a long list of changed
-files or a recap of the implementation. Use verified symbols, exit codes,
-and messages only when they matter to the sketch.
-
-Example structural `diff` sketch (often clearer than a diagram for control-flow
-or layout changes):
 
 ```diff
  on(save)
@@ -81,50 +78,37 @@ or layout changes):
 +  if content is unchanged
 +    return cached result
 +  write new content
-+  invalidate cache
 ```
 
-In Mermaid, use neutral IDs such as `n1` and `n2`. Avoid reserved keywords
-as node IDs, including `call`, `end`, `subgraph`, `graph`, `style`, and
-`click`. Quote labels with special characters and check the diagram renders.
-Use a text sketch if rendering cannot be verified.
-
-```mermaid
-flowchart LR
-  n1["Read PR #42"] --> n2["Verify base (host + repository)"]
-```
+In Mermaid, use neutral node IDs such as `n1`, because words like `call`, `end`
+and `graph` break it. Quote labels that contain special characters. If you can't
+check that it renders, use a text sketch.
 
 ### `## Evidence`
 
-Show the concrete before and after. For UI, use screenshots of the same
-state on each revision. For logic, show a focused test failing before and
-passing after, or exact command output that demonstrates the behavior.
-Label each result with its revision or reproduction context. If a run or
-capture is missing, say which one and report only what was observed.
-Use an explicit evidence gap in place of any placeholder. Check that
-reviewers can open linked evidence and that it covers the stated revision.
+Show a real before and after: screenshots of the same state, a focused test that
+fails before and passes after, or exact command output. Label each result with
+its revision. Report only what was observed, and name any run or capture that is
+missing. Check that reviewers can open every link.
 
 ### `## Merge Danger`
 
-- **Door** — Say `two-way` when a revert restores behavior, or `one-way`
-  when durable effects remain or reversal needs additional intervention.
-  Give the actual recovery step or the reason reversal is limited.
-- **Blast Radius** — Name what breaks if the change goes wrong. Identify
-  the affected users, callers, data, or workflows and any limit you verified.
+- **Door:** `two-way` if a revert restores the old behavior, or `one-way` if
+  effects last. Give the recovery step or say why there isn't one.
+- **Blast Radius:** which users, callers, data or workflows break if this is
+  wrong, and any limit you verified.
 
-## Return or post the draft
+## 3. Return or post
 
-Check the title and body against the current PR head and base, the template,
-required wording, and actual validation before returning or posting. If the
-revisions changed, refresh the evidence.
+Check the PR's head and base again. If either moved, refresh the diff and the
+evidence. For a draft request, return the title and body.
 
-Return the proposed title and body for a draft-only request. When the user
-authorized updating GitHub, use the verified full PR URL.
+When the user asked you to update GitHub, write the body to a temporary file, then:
 
 ```bash
-gh pr edit <verified-pr-url> --title "<title>" --body-file <body-file>
+gh pr edit <pr-url> --title "<title>" --body-file <body-file>
+gh pr view <pr-url> --json title,body
 ```
 
-Read back the title and body from that URL. If the edit or readback fails,
-return the draft with the exact blocker and report the remote state as
-unverified.
+Compare what GitHub returns with the draft. If the edit or the check fails,
+return the draft with the exact error and say GitHub's state is unverified.

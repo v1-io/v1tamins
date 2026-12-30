@@ -272,6 +272,15 @@ class ValidSkillTests(unittest.TestCase):
             codes = {f["code"] for f in json.loads(res_bad.stdout)["findings"]}
             self.assertIn("invalid_frontmatter_yaml", codes)
 
+    def test_unquoted_values_that_yaml_reads_as_syntax_are_rejected(self) -> None:
+        for value in ("Refine code: use when asked", "`code` first", "@name", "%tag", "*alias", "&anchor", "- item"):
+            with self.subTest(value=value), self.assertRaises(lint_skill_mod.YamlParseError):
+                lint_skill_mod.parse_yaml(f"description: {value}\n")
+            quoted, _ = lint_skill_mod.parse_yaml(f'description: "{value}"\n')
+            self.assertEqual(quoted["description"], value)
+        plain, _ = lint_skill_mod.parse_yaml("url: https://example.com/a-b\n")
+        self.assertEqual(plain["url"], "https://example.com/a-b")
+
     def test_multiline_block_scalar_and_code_fence_links_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             skill_dir = Path(tmp) / "folded-skill"
