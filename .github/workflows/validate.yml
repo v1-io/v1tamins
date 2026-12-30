@@ -37,8 +37,7 @@ jobs:
           python3 scripts/test-resolve-skill-root.py
           python3 scripts/test-ocr-pdf.py
           bash scripts/test-peer-run.sh
-          python3 scripts/test-artifact-converters.py
-          python3 scripts/test-with-server.py
+          python3 scripts/test-validate-report.py
       - name: Check PR and commit text for blocked references
         if: github.event_name == 'pull_request'
         env:

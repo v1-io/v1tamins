@@ -10,7 +10,7 @@ allowed-tools:
 
 Give reviewers a ten-second view of the change, evidence it works, and the
 consequences of merging. Draft by default. Use `v1-land-pr` to open a PR or
-prepare it for review, and `v1-prove-work` to record browser evidence.
+prepare it for review.
 
 ## Verify the change
 
