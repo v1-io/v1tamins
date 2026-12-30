@@ -1,5 +1,21 @@
 # v1tamins
 
+## 0.28.0
+
+### Minor Changes
+
+- 95351e1: Remove 4 skills: v1-prompt-engineering, v1-shared-language, v1-autoresearch-skill and v1-prove-work. Record browser behavior with your host's own browser tools. v1-interview-me now keeps the running glossary itself when you ask for one.
+- fd9d44b: Remove 13 skills: v1-fix-tests, v1-write-tests, v1-e2e-testing, v1-docs-freshness, v1-stickify, v1-goldpan, v1-strategy-review, v1-diagnosing-constraints, v1-designing-habit-systems, v1-testing-prototypes, v1-learning-from-customers, v1-md2docs and v1-implement-unit. Ask for test repair, new tests or a docs update directly, and use v1-debug when a failure's cause is unclear. v1-interview-me now tests demand and finds a process bottleneck itself.
+- e3380a4: Rewrite 8 skills to be much shorter: v1-what-next, v1-debug, v1-deep-review, v1-pr-description, v1-refine, v1-canon2skill, v1-phone-a-friend and v1-review-board.
+
+  What changes in use:
+
+  - v1-phone-a-friend asks one peer through a single read-only helper. Naming the peer now approves the run. Letting a peer edit files, saved profiles and browser automation are gone. For a model you can only reach in a browser, it writes a prompt for you to paste.
+  - v1-review-board uses two reviewers by default and stops at the checked list of findings. Its modes for applying fixes and pushing are gone.
+  - v1-refine no longer launches another model for hindsight rewrites.
+  - v1-canon2skill no longer bundles a macOS OCR script. It reads scanned pages as images or uses an OCR tool you have.
+  - v1-pr-description uses plain `gh` and `git` commands instead of a bundled script.
+
 ## 0.27.3
 
 ### Patch Changes
