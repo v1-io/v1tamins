@@ -27,14 +27,14 @@ Use `/v1-catch-up` for a short visual recap of what changed since the user's las
 ## Reviewing code
 
 - `/v1-deep-review` — review a branch or PR (code, docs, or config) for merge risk and structural maintainability.
-- `/v1-review-board` **(explicit)** — propose current peers/models first, wait for a roster, then run a read-only multi-agent ledger.
+- `/v1-review-board` **(explicit)** — propose two or three reviewers, wait for approval, then return one checked list of findings. Read-only.
 - `/v1-address-review` — resolve review comments that already exist.
-- `/v1-phone-a-friend` **(explicit)** — propose one current OAuth-backed counterpart and wait for approval before launching it.
+- `/v1-phone-a-friend` **(explicit)** — get a read-only second opinion from another model through a subscription you already have. Naming the model is approval; otherwise it proposes one first.
 
 ## Fixing and improving
 
 - Broken: `/v1-debug` — root-cause diagnosis of any observable expected-versus-actual gap (code or not), including failing or flaky tests with an unclear cause.
-- Working but rough: `/v1-refine` (quality pass / deslop / hindsight rewrite on the diff or named files).
+- Working but rough: `/v1-refine` — simplify the diff or named files without changing behavior.
 
 ## Research and analysis
 
@@ -52,4 +52,4 @@ Use `/v1-catch-up` for a short visual recap of what changed since the user's las
 ## Working on skills
 
 - `/v1-bigxtha-plugin` — design or audit an Agent Skills plugin as a system: capability owners, shared resources, handoffs, and change impact. For requested local fixes, it uses the individual authoring owner and retains plugin-level verification.
-- `/v1-skilling-it` — manage an Agent Skill from Canonical Source creation, editing, audit, and validation through separately gated packaging, installation, or publication. `/v1-canon2skill` — mine source material for candidate skill ideas before authoring.
+- `/v1-skilling-it` — manage an Agent Skill from Canonical Source creation, editing, audit, and validation through separately gated packaging, installation, or publication. `/v1-canon2skill` — find skill ideas in a book, PDF, article or notes before authoring.

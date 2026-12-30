@@ -130,7 +130,7 @@ Apply only when `plugins/v1tamins/skills/` is the selected Canonical Source
   or changes invocation posture.
 - **[v1tamins]** Add a Changeset for distributable changes; don't hand-edit
   package/plugin versions or `CHANGELOG.md`.
-- **[v1tamins]** Run `scripts/validate-plugin.sh --verbose` and the repo's
+- **[v1tamins]** Run `scripts/validate-plugin.py --verbose` and the repo's
   privacy/portability scan before completion.
 
 ## Source

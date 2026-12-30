@@ -1,73 +1,79 @@
-# Cold Handoff Brief and Fresh-Session Launch
+# Handing off to a fresh session
 
-Load this reference **only** when preparing a cold handoff — a zero-history receiver (finished goal moving to a new area, mid-goal context reset, overnight/unattended or parallel cold-agent run, or an explicit brief request). Keep routine warm checkpoints in `SKILL.md` without loading this file.
+Use this only when the next session will have none of this conversation. Write
+one brief, for your top pick.
 
-## 1. Structured brief shape
+## The brief
 
-Keep the brief dense (~120–250 words), using durable shared-workspace pointers instead of pasted code, zero secrets, and zero conversational back-references (`"as we discussed"`). When closing out the current thread, add at most a 1–2 line warm wrapper above the brief. Emit at most **one** cold-handoff brief (for `#1`) when presenting ranked project priorities.
+Keep it to 120–250 words. Point to files and links instead of pasting code.
+Leave out secrets and phrases like "as we discussed".
 
 ```markdown
-Goal: [what to accomplish and why it matters]
-Context: [repo-relative paths, branch/commit/PR/issue IDs, plan paths, dirty-tree notes, and thread-only settled decisions not yet on disk]
-Done looks like: [exact deliverable, format, and stop boundary]
-Avoid: [OPTIONAL — include ONLY when grounded in verified dead ends, rejected approaches, or real constraints; omit rather than pad]
-Check your work: [concrete verification step or critical review before reporting back]
-
-[OPTIONAL — include "Before you start, ask up to 3–5 questions about anything unclear." ONLY when real unknowns remain; NEVER include in overnight, unattended, or headless briefs]
+Goal: [what to achieve and why it matters]
+Context: [repo-relative paths, branch, commit, PR or issue, uncommitted work, and decisions made only in this thread]
+Done looks like: [the deliverable and where to stop]
+Avoid: [approaches already tried or ruled out; omit if none]
+Check your work: [the test or review to run before reporting]
 ```
 
-## 2. Readiness gate (same rule for launch and paste)
+Above it, add a line or two closing out this thread.
 
-Apply the same readiness bar whether the brief will be launched directly or pasted manually:
+## Is it ready?
 
-- **Overnight, unattended, or headless runs:** Never emit a clarifying-questions line (an unattended agent would stall waiting for a human).
-  - **Safe default exists:** Put the chosen default and an explicit hard-stop rule (never push, merge, send, or delete unattended) directly inside the runnable brief.
-  - **Blocking unknown with no safe default:** Ask the user in the checkpoint now and **hold the runnable brief until answered** — never label a placeholder brief (`<OptionA|OptionB>`) as ready to paste or launch.
-- **`explicit_only` skill boundaries:** Check the posture of any skill that owns the next step. Never translate an `explicit_only` workflow (such as PR landing or full unit orchestration) into plain-language instructions that perform its side effects while stripping its safety checks. A bare `"spawn"` may launch a fresh session only for authorized preparation; when direct invocation is required, give the user the host's actual invocation (or preserve explicit user authorization already given for that exact scope and skill).
+- **A person will be there:** if real unknowns remain, end the brief with
+  "Before you start, ask me up to five questions about anything unclear."
+- **Nobody will be there:** never include that line, because the run would stall.
+  Write in the default you chose, and forbid pushing, merging, sending and
+  deleting. If an unknown has no safe default, ask the user now and hold the
+  brief until they answer.
+- **An `explicit_only` skill owns the step:** give the user its command. Don't
+  rewrite its work as plain instructions, which drops its safety checks.
 
-## 3. Capability preflight before offering direct launch
+## Offer to start it
 
-Offer `"go"` (or `"spawn"` / `"both"` when a close-out coexists) to launch a fresh session **only** when **both** hold:
+Offer to start the session only when your host can open an independent session
+that the user can visit and that outlives this one. Subagents don't count. The
+host must also honor everything you state. Otherwise give the brief to paste.
 
-1. The active runtime exposes an **independent, user-accessible top-level session/thread creator** (one that returns a session handle/link the user can open and that outlives this thread). Child subagent or worker-delegation tools do **not** qualify.
-2. The chosen launch operation can actually honor **every** parameter the offer states: target project, model (or documented model inheritance — never guess a model slug or claim inheritance unless the host operation documents it), workspace mode and base branch, and initial prompt.
+First check the target checkout's Git status. Then state, under the brief:
 
-When either condition fails, omit any launch offer and present the brief as ready-to-paste.
+- **Project,** by default this one.
+- **Model,** by default the current one, if the host documents that it carries over.
+- **Workspace,** by default a new worktree from the default branch. Use the
+  current commit only to continue this branch, and a shared checkout only when it is
+  clean and nobody else is writing to it.
 
-## 4. Visible launch offer (self-contained for Turn 2)
+A new worktree doesn't include uncommitted files. If the brief needs them, get
+them committed first or say what is missing.
 
-Because Turn 2 may not reload this skill, include the exact launch contract right under the brief:
+When something in this thread also needs closing, give separate handles:
+"close", "spawn" or "both". Say whether "close" is a local edit or a remote
+update.
 
-- **Target checkout inspection:** Inspect the target checkout's live git status first (if shell/git inspection is unavailable, say so explicitly).
-- **Visible parameters:** State **Project** (default: current project), **Model** (current model or documented `"current (inherited)"`), and **Workspace mode**:
-  - Default `worktree` (naming the base branch: default branch for unrelated work or overnight runs; `HEAD` only when continuing the active branch) for unrelated areas, overnight runs, or dirty target checkouts.
-  - Allow `shared` only when the target checkout is clean with no concurrent writer, read-only, or intentionally continuing uncommitted in-place work.
-  - If the brief depends on uncommitted local files that a fresh `worktree` from `HEAD` would omit, do not merely warn — either commit/save them first, bind the original worktree intentionally when appropriate, or stop with the missing input named.
-- **Unambiguous handles:** Allow bare `"go"` only when launching is the sole move. When a last-mile close-out coexists, give distinct handles (`"close"`, `"spawn"`, `"both"`) and distinguish plainly whether `"close"` is a local file edit or a remote tracker write. Note that inline overrides (`"go, use worktree"`, `"spawn in <other-repo>"`) are accepted.
+## When the user confirms
 
-## 5. Pre-launch check and launch outcomes (on confirmation)
+1. For "both", finish and verify the close-out first.
+2. Check the target, base branch, other writers and required files again, even
+   if you just did. If the user changed the target, make sure the brief still
+   fits it. Stop and ask if anything no longer matches.
+3. Start the session and return its link, project, model and workspace.
 
-Include these rules in the confirmation behavior so Turn 2 executes safely:
-
-- **Always re-verify right before launch:** Immediately before launching — on **every** confirmation (`"go"`, `"spawn"`, `"both"` after close-out finishes, or an inline override) — re-check the actual target checkout, base branch, concurrent writers, and required inputs. If the user overrode the target repo (`"spawn in <other-repo>"`), confirm the launch operation supports that target and that the brief's issue/paths still identify the intended work there. Pause to confirm if the live state drifted, a required input exists only in an uncommitted checkout, or the override creates a mismatch.
-- **Sequencing `"both"`:** Finish and verify the close-out before launching. If close-out succeeds and launch later fails or is uncertain, report the completed close-out separately so recovery resumes at launch without redoing it.
-- **Confirmed success:** Return the session handle/link, target project, model, workspace path or branch, and whether the current thread is done.
-- **Unknown / timed-out launch outcome (lost reply):** Do **not** blindly re-launch or immediately tell the user to paste (which can create duplicate workers). First check host session readback or retry with the same idempotent request ID where supported; if still unverified, report the uncertain state explicitly before offering manual paste.
-- **Confirmed failure:** Report the exact error and preserve the ready-to-paste brief; never silently downgrade `worktree` to `shared` and never execute the cold task inside the current thread.
+If the result is unclear, look for the session before trying again, because a
+retry can create a second one. If starting fails, give the exact error and the
+brief to paste. Don't fall back to a shared checkout or do the work here.
 
 ## Example
 
-**Finished goal with remote ticket close-out + spawnable cold handoff:** Live checks confirm the fix is merged and today's scheduled run passed (`exit 0`), remote ticket `#99` is still open, and issue `#412` is the top backlog priority.
-
-- *Warm wrapper:* *"This goal is done — I checked the installed build and today's run passed. Last-mile: working tree is clean; remote ticket `#99` is still open. Next priority (open issues): `#412` webhook retry timeouts."*
-- *Structured brief:*
-
-```markdown
-Goal: Fix webhook retry timeouts (#412) so failed partner deliveries stop backing up the worker queue.
-Context: Start in worker/hooks.py and tests/test_hooks.py; inspect the last 3 failure logs under logs/hooks/. Keep the existing exponential backoff contract.
-Done looks like: Root cause verified, smallest fix implemented with regression tests, and local suite green; stop before pushing or opening a PR.
-Avoid: Increasing global HTTP timeouts (rejected in #389 because it starves worker threads).
-Check your work: Run the hooks unit suite and verify the retry-timeout case reproduces before the fix and passes after.
-```
-
-- *Confirmation line (when top-level launch supports all parameters):* *"Launch target: current repo, model current (inherited), `worktree` from `main` (target checkout clean; re-checked before launch). Reply `'close'` to close remote ticket `#99`, `'spawn'` to launch `#412`, or `'both'` to close `#99` first then launch."* *(When the host lacks a qualifying top-level session creator or cannot honor every stated parameter, omit the launch line, present the brief as ready-to-paste, and offer `'close'` for remote ticket `#99` only.)*
+> The sync fix is done: it's merged and installed, and this morning's run
+> passed. The ticket is still open.
+>
+> ```markdown
+> Goal: Fix webhook retry timeouts (#412) so failed deliveries stop blocking the worker queue.
+> Context: Start in worker/hooks.py and tests/test_hooks.py, then read the last three logs in logs/hooks/. Keep the current backoff rules.
+> Done looks like: Cause confirmed, smallest fix made with a regression test, suite passing. Stop before pushing.
+> Avoid: Raising the global HTTP timeout. #389 rejected that because it starves workers.
+> Check your work: Show the timeout test failing before the fix and passing after.
+> ```
+>
+> I can start this in a new worktree from `main` with the current model. Reply
+> "close" to close the ticket on GitHub, "spawn" to start #412, or "both".

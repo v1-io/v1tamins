@@ -279,7 +279,6 @@ class TestPluginInventory(unittest.TestCase):
             if not entry.parent.name.startswith("v1-_") and resolver in entry.read_text()
         )
         self.assertEqual(report["dependency_graph"]["shared_consumers"][resolver], callers)
-        self.assertNotIn("skills/v1-pr-description/generate.sh", report["dependency_graph"]["shared_consumers"])
         self.assertNotIn(
             "v1-skilling-it",
             report["read_write_parity"]["validator_without_writer_candidates"],

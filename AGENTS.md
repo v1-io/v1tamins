@@ -61,7 +61,7 @@ There is no supported `agent-only` posture.
 3. Add a changeset for distributed package changes. Changesets owns version
    bumps and changelog generation; `scripts/sync-plugin-versions.sh` keeps
    `package.json` and both runtime plugin manifests in agreement.
-4. Run `scripts/validate-plugin.sh --verbose` for static packaging checks.
+4. Run `scripts/validate-plugin.py --verbose` for static packaging checks.
    Run affected offline tests for executable helper or checker changes; the
    commands are in `.github/workflows/validate.yml`.
 5. For changed plugin loading, invocation, routing, or skill behavior, use
