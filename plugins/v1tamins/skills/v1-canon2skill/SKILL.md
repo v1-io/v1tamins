@@ -43,7 +43,8 @@ and encouragement.
 An idea earns a recommendation when every answer is yes:
 
 - **New:** would a capable model get this wrong, or skip it, without help? If
-  unsure, ask a fresh session to do the task and compare.
+  you can't tell, say so. Don't start other sessions to find out unless the user
+  asks.
 - **Repeated:** does the user, or the skill's audience, do this task often?
 - **Specific:** can you name what triggers it and what it produces?
 - **Checkable:** could you tell from the result whether it helped?

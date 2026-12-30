@@ -34,7 +34,12 @@ HELPER_VERB = re.compile(r"\b(?:read|run|use|follow|following|helper|starting po
 HELPER_PATH = re.compile(r"`((?:references?|scripts)/[^`\s]+)`")
 ROOT_PATH = re.compile(r"\$\{?SKILL_(?:ROOT|DIR)\}?/((?:references?|scripts)/[A-Za-z0-9._/-]+)")
 INVOKE_VERB = re.compile(r"\b(?:invoke|recommend|recommended|fall back|fallback|chains? to|run|use|using)\b", re.I)
-REPO_HELPER = re.compile(r"^\s*plugins/v1tamins/skills/v1-[^\s`]+/[^\s`]+\.(?:sh|py)(?:\s|$)")
+NONPORTABLE = {
+    "resolve helpers from the skill directory, not the repository root": re.compile(
+        r"^\s*plugins/v1tamins/skills/v1-[^\s`]+/[^\s`]+\.(?:sh|py)(?:\s|$)"),
+    "don't hardcode a host's plugin cache or private notes folder": re.compile(
+        r"(?:\$HOME|~)/\.claude/plugins/(?:marketplaces|cache)/|\.claude/session-notes"),
+}
 
 
 def is_mutation(line: str) -> bool:
@@ -115,8 +120,7 @@ def check_skill(skill: Path, bare_names: re.Pattern[str]) -> tuple[list[str], bo
         fence = ""
         for number, line in enumerate(path.read_text().splitlines(), 1):
             where = f"{path.relative_to(skill)}:{number}"
-            if REPO_HELPER.match(line):
-                errors.append(f"{where}: resolve helpers from the skill directory, not the repository root")
+            errors += [f"{where}: {message}" for message, pattern in NONPORTABLE.items() if pattern.search(line)]
             if path.suffix == ".md":
                 if marker := FENCE_RE.match(line):
                     if not fence:

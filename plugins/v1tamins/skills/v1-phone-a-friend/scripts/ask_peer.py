@@ -3,7 +3,7 @@
 
 Runs in the foreground until the peer answers, fails, or times out. Prints one
 JSON result and exits 0 only when the peer finished with an answer and the
-repository did not change.
+repository did not change. Changes to ignored files are not detected.
 """
 
 import argparse
@@ -22,14 +22,19 @@ import time
 API_KEYS = {
     "claude": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_API_KEY"),
     "codex": ("OPENAI_API_KEY", "OPENAI_AUTH_TOKEN", "CODEX_API_KEY"),
-    "cursor-agent": ("CURSOR_API_KEY",),
+    "cursor-agent": ("CURSOR_API_KEY", "CURSOR_API_KEY_FILE", "GROK_BUILD_API_KEY"),
     "agy": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY"),
 }
+# These switch Claude to a separately billed cloud account.
+CLAUDE_CLOUD = ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
 CODEX_TOOL_FEATURES = ("apps", "plugins", "hooks", "browser_use", "in_app_browser", "computer_use")
 
 
-def build_command(cli, repo, run_dir, prompt, model=None, effort=None):
-    """Return (argv, stdin text). Every recipe is read-only."""
+def build_command(cli, repo, run_dir, material, prompt, model=None, effort=None):
+    """Return (argv, stdin text). Every recipe is read-only.
+
+    `material` holds the prompt and any saved diff, which may sit outside the repository.
+    """
     options = ["--model", model] if model else []
     if effort:
         if cli == "cursor-agent":
@@ -45,17 +50,19 @@ def build_command(cli, repo, run_dir, prompt, model=None, effort=None):
     if cli == "claude":
         return ["claude", "-p", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob",
                 "--disallowedTools", "mcp__*", "--strict-mcp-config", "--no-chrome", "--permission-mode", "dontAsk",
-                "--setting-sources", "", "--no-session-persistence", "--add-dir", str(run_dir), *options], prompt
+                "--setting-sources", "", "--no-session-persistence", "--add-dir", str(material), *options], prompt
     if cli == "cursor-agent":
         return ["cursor-agent", "-p", "--mode", "ask", "--trust", "--workspace", str(repo),
-                "--add-dir", str(run_dir), *options, prompt], None
-    return ["agy", "--mode", "plan", "--sandbox", "--add-dir", str(repo), "--add-dir", str(run_dir),
+                "--add-dir", str(material), *options, prompt], None
+    return ["agy", "--mode", "plan", "--sandbox", "--no-server", "--add-dir", str(repo), "--add-dir", str(material),
             *options, "--print", prompt], None
 
 
 def peer_environment(cli, use_api_key):
     keep = API_KEYS[cli] if use_api_key else ()
     drop = {name for names in API_KEYS.values() for name in names if name not in keep}
+    if not use_api_key:
+        drop.update(CLAUDE_CLOUD)
     return {name: value for name, value in os.environ.items() if name not in drop}
 
 
@@ -70,7 +77,7 @@ def stored_api_key(cli, env):
 
 
 def fingerprint(repo):
-    """Digest of HEAD, tracked edits, and untracked file names; None outside Git."""
+    """Digest of HEAD, tracked edits and untracked files; None outside Git."""
     digest = hashlib.sha256()
     for args in (["status", "--porcelain=v1", "--branch"], ["diff", "HEAD", "--binary"]):
         result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
@@ -79,6 +86,14 @@ def fingerprint(repo):
         digest.update(result.stdout)
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True)
     digest.update(head.stdout)
+    untracked = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--others", "--exclude-standard"],
+                               capture_output=True).stdout
+    for name in filter(None, untracked.split(b"\0")):
+        path = Path(os.fsdecode(os.path.join(os.fsencode(repo), name)))
+        digest.update(name)
+        # Size and times are enough to notice an edit without reading large files.
+        info = path.lstat() if path.is_symlink() or path.exists() else None
+        digest.update(repr(info and (info.st_size, info.st_mtime_ns, info.st_ctime_ns)).encode())
     return digest.hexdigest()
 
 
@@ -87,13 +102,14 @@ def run(command, stdin_text, env, repo, run_dir, timeout):
     def stop(*_):
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        except (ProcessLookupError, PermissionError):
+            pass  # Already gone; macOS reports PermissionError for an exiting group.
 
     with open(run_dir / "stdout.txt", "wb") as out, open(run_dir / "stderr.txt", "wb") as err:
         process = subprocess.Popen(command, cwd=repo, env=env, stdout=out, stderr=err, start_new_session=True,
                                    stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL)
-        signal.signal(signal.SIGTERM, lambda *_: (stop(), sys.exit(143)))
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(number, lambda received, _: (stop(), sys.exit(128 + received)))
         try:
             process.communicate(stdin_text.encode() if stdin_text is not None else None, timeout=timeout)
             return process.returncode
@@ -124,7 +140,7 @@ def main():
             raise ValueError("the prompt file is empty")
         if not repo.is_dir():
             raise ValueError(f"no such directory: {repo}")
-        command, stdin_text = build_command(args.cli, repo, run_dir, prompt, args.model, args.effort)
+        command, stdin_text = build_command(args.cli, repo, run_dir, args.prompt_file.resolve().parent, prompt, args.model, args.effort)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     if args.dry_run:

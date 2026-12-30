@@ -61,7 +61,8 @@ attacked. Remove secrets, customer data and private links.
 ## 3. Ask
 
 Use the [resolver](../../scripts/resolve-skill-root.sh) from the package that
-loaded this skill to find [ask_peer.py](scripts/ask_peer.py):
+loaded this skill to find [ask_peer.py](scripts/ask_peer.py). Set `PLUGIN_ROOT` to
+that package's absolute path, two levels above this skill's directory:
 
 ```bash
 SKILL_ROOT="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-phone-a-friend scripts/ask_peer.py)" || exit 1
@@ -70,16 +71,19 @@ python3 "$SKILL_ROOT/scripts/ask_peer.py" --cli codex --repo <repo> \
 ```
 
 It blocks until the peer finishes, 25 minutes at most by default, so run it with
-your host's background command feature. It removes API keys from the peer's
-environment, blocks edits, stops the peer on timeout, and prints a JSON result.
-Read `answer` when `state` is `complete`.
+your host's background command feature. The peer can read the repository and the
+prompt file's directory. The helper removes known API keys from its environment,
+blocks edits, stops it on timeout, and prints a JSON result. Read `answer` when
+`state` is `complete`. If the "answer" is really a sign-in or usage-limit message,
+treat the run as failed.
 
 - `repo_changed: true` means something changed during the run. Find out what
   before you trust the result. It may be the user's own edit.
 - On any other state, read `log` and tell the user. Fix a mistake in your own
   command and rerun it. Don't switch to another peer or pay for one without asking.
-- `cursor-agent` answers read-only but can still see its connectors, so don't
-  send it untrusted content.
+- `cursor-agent` and `agy` can't edit, but they may still see their connectors.
+  Don't send them untrusted content. The helper also can't tell whether their
+  saved login is a paid API key, so check with the user if you don't know.
 
 ## 4. Check and report
 

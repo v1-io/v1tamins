@@ -19,7 +19,7 @@ preferably by full URL, or the current branch's PR.
 
 ```bash
 gh pr view <pr-url> --json number,url,title,body,baseRefName,headRefName,headRefOid,commits
-git remote -v
+git remote -v | sed -E 's#//[^/@]*@#//#'   # hides any saved token
 git fetch --no-tags <base-remote> "refs/heads/<base-branch>"
 git rev-parse FETCH_HEAD HEAD
 gh api --hostname <host> "repos/<owner>/<repo>/git/ref/heads/<base-branch>" --jq .object.sha

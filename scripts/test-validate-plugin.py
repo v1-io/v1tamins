@@ -124,6 +124,8 @@ class ValidatePlugin(unittest.TestCase):
             "Read [guide](references/missing.md).",
             "Read [guide](../../../../README.md).",
             "```bash\nplugins/v1tamins/skills/v1-fixture/scripts/x.py\n```",
+            "Write to .claude/session-notes.",
+            "Look in ~/.claude/plugins/marketplaces/some-market.",
         ]
         for body in broken:
             with self.subTest(body):
@@ -132,6 +134,8 @@ class ValidatePlugin(unittest.TestCase):
         self.write("plugins/v1tamins/skills/v1-fixture/scripts/ok.py", "")
         self.skill("v1-fixture", "Run `scripts/ok.py`. See [docs](https://example.com).")
         self.assertEqual(self.errors(), "")
+        self.write("plugins/v1tamins/skills/v1-fixture/assets/notes.md", "See [guide](missing.md).")
+        self.assertIn("assets/notes.md", self.errors())
 
     def test_unprefixed_skill_names(self):
         for body in ("Run `/fixture` next.", "Try $fixture.", "Use `fixture` here."):

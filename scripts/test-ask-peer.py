@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,7 @@ class AskPeerTests(unittest.TestCase):
             "claude": ["--tools Read,Grep,Glob", "--disallowedTools mcp__*", "--strict-mcp-config",
                        "--permission-mode dontAsk"],
             "cursor-agent": ["--mode ask"],
-            "agy": ["--mode plan", "--sandbox"],
+            "agy": ["--mode plan", "--sandbox", "--no-server"],
         }
         for cli, flags in required.items():
             with self.subTest(cli=cli):
@@ -80,6 +81,34 @@ class AskPeerTests(unittest.TestCase):
         result, output = self.ask("codex")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(Path(output["answer"]).read_text(), "What is wrong?\n")
+
+    def test_cloud_billing_switches_are_removed(self):
+        self.fake("claude", '[ "$1" = auth ] && { echo claude.ai; exit 0; }; echo "bedrock=${CLAUDE_CODE_USE_BEDROCK:-none}"')
+        _, output = self.ask("claude", env={"CLAUDE_CODE_USE_BEDROCK": "1"})
+        self.assertEqual(Path(output["answer"]).read_text(), "bedrock=none\n")
+
+    def test_edits_to_untracked_files_are_noticed(self):
+        (self.repo / "new").mkdir()
+        (self.repo / "new/draft.txt").write_text("one\n")
+        for index, body in enumerate(("echo two >> new/draft.txt", "touch new/another.txt")):
+            with self.subTest(body=body):
+                self.fake("agy", f"echo ok; {body}")
+                self.assertTrue(self.ask("agy")[1]["repo_changed"])
+                (self.root / "run").rename(self.root / f"done-{index}")
+
+    def test_closing_the_terminal_stops_the_peer(self):
+        self.fake("agy", 'touch "$HOME/started"; (sleep 2; touch "$HOME/survived") & sleep 20')
+        helper = subprocess.Popen(
+            [sys.executable, str(HELPER), "--cli", "agy", "--prompt-file", str(self.root / "prompt.txt"),
+             "--run-dir", str(self.root / "run"), "--repo", str(self.repo)],
+            env={"PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "HOME": str(self.root)},
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        while not (self.root / "started").exists():
+            time.sleep(0.02)
+        helper.send_signal(signal.SIGHUP)
+        self.assertEqual(helper.wait(timeout=10), 128 + signal.SIGHUP)
+        time.sleep(2.5)
+        self.assertFalse((self.root / "survived").exists())
 
     def test_failures_and_repository_changes_are_not_success(self):
         for body, expected in (("exit 3", ("failed", False)), ("true", ("empty", False)),

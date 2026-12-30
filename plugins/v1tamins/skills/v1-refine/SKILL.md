@@ -56,7 +56,8 @@ are only a matter of taste.
 
 ## `deslop`
 
-Look only at lines the branch added. Remove a line when it:
+Unless the user named a target, look at every line the branch added since its
+base, committed or not, and nothing else. Remove a line when it:
 
 - repeats what the code or a neighbouring helper already does
 - guards against a state that types, validation or callers rule out
