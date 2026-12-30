@@ -102,7 +102,7 @@ Before finalizing, ask:
 
 - Do not use for general UI reviews without a quantitative display; use `v1-reviewing-usability`.
 - Do not use for creating a polished HTML artifact from scratch; use `v1-html-it`.
-- Do not use for broad product strategy or market evidence; use `v1-strategy-review` or `v1-learning-from-customers`.
+- Do not use for broad product strategy or market evidence.
 
 ## Examples
 

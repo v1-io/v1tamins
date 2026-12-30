@@ -73,19 +73,23 @@ Verify the URL is reachable before recording:
 curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/ROUTE
 ```
 
-If the server is not running (connection refused), tell the user:
-> "Dev server is not running on localhost:3000. Start it and run the `v1-prove-work` skill again."
+If the server is not running (connection refused), find its foreground start
+command and port in the project's scripts or docs. Include starting it in the
+Step 2 confirmation, then use the server helper in Step 4. If you cannot find
+the command, ask the user to start the server.
 
 ### Step 2: Confirm Capture and Check Prerequisites
 
 Before launching any browser, including a headless prerequisite check, or
 taking any capture, get the user's explicit confirmation of the target URL,
-interaction, and intended output. Skill selection, a request for a PR
-description, or an inferred route cannot authorize a browser launch.
+interaction, intended output, and any server command you will start. Skill
+selection, a request for a PR description, or an inferred route cannot
+authorize a browser launch.
 If confirmation is pending, stop after proposing the recording scope.
 
-Do this only after Step 1 establishes a reachable visual target. Backend-only
-and configuration-only changes exit before any environment or package setup.
+Do this only after Step 1 establishes a visual target that is reachable or has
+a known start command. Backend-only and configuration-only changes exit before
+any environment or package setup.
 Reuse a suitable project-local Python virtual environment if one exists;
 otherwise create the default below. Use its Python for dependency checks,
 package installation, Playwright browser setup, recording, and GIF conversion.
@@ -142,6 +146,31 @@ PYTHON="<selected-python>"
 # Run the interaction script
 "$PYTHON" "$RUN_DIR/interact.py" "$RUN_DIR"
 ```
+
+If the user confirmed starting the server, run the same script through
+[with_server.py](scripts/with_server.py) instead. Resolve `PLUGIN_ROOT` as
+described in Step 5.
+
+```bash
+RUN_DIR="<recorded-run-directory>"
+PYTHON="<selected-python>"
+SKILL_DIR="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-prove-work scripts/with_server.py)" || exit 1
+
+"$PYTHON" "$SKILL_DIR/scripts/with_server.py" \
+  --server "<confirmed-start-command>" --port <port> \
+  -- "$PYTHON" "$RUN_DIR/interact.py" "$RUN_DIR"
+```
+
+Use a foreground server on macOS or Linux. Repeat `--server` and `--port` for
+each extra server. The helper refuses occupied ports. Keep the script's page
+assertions because a TCP connection only proves a listener is present.
+
+The helper stops the process groups it starts. Avoid supervisors that detach
+children into other groups. If a port still accepts connections after cleanup,
+the helper reports it and exits unsuccessfully. Check the supervisor before
+retrying. Never kill a process solely because it owns that port. On startup
+failure the helper shows up to 4 KiB of recent server output. Keep logs local
+and redact sensitive values before sharing.
 
 If the script fails, read the error output. Common issues:
 - **Selector not found** -> Take a screenshot first to inspect the page, then adjust selectors
@@ -270,7 +299,7 @@ Output:
 
 | Error | Action |
 |---|---|
-| Dev server not running | Report the error, suggest starting the server |
+| Dev server not running | Offer to start it through `with_server.py`, or ask the user to start it |
 | Playwright not installed | Auto-install via pip + playwright install chromium |
 | No .webm produced | Check interact.py output, report the error |
 | GIF exceeds 10MB after all reductions | Report the size, suggest a shorter recording |

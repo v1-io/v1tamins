@@ -41,8 +41,10 @@ class PortabilityTests(unittest.TestCase):
 
     def test_packaged_and_documented_public_skills_pass(self):
         self.write("plugins/v1tamins/skills/v1-example/SKILL.md", "Example\n")
-        self.write("README.md", "Use the `v1-example` skill or the optional `ce-work` skill.\n")
-        self.assertEqual(portability.check(self.root), [])
+        self.write("README.md", "Use the `v1-example` skill or the optional `public-example` skill.\n")
+        self.assertEqual(len(portability.check(self.root)), 1)
+        with mock.patch.object(portability, "EXTERNAL_SKILLS", {"public-example"}):
+            self.assertEqual(portability.check(self.root), [])
 
     def test_operator_homes_fail_but_portable_roots_pass(self):
         self.write("AGENTS.md", "/Users/example/project/\n/home/example/project/\nC:\\Users\\example\\project\n")

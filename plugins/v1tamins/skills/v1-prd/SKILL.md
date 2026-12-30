@@ -42,7 +42,7 @@ In Codex, the slash examples below map directly to `$v1-prd ...`.
 - Pull customer evidence when it exists: current workaround, triggering circumstance, desired progress, competing solutions, adoption obstacles, and buying/approval path
 - Name the user-facing conceptual model: core objects, states, relationships, actions, permissions, and feedback the product must make visible
 - Flag hidden state, mode switches, unclear object ownership, destructive actions, or memory burdens that need explicit requirements
-- Add a compact customer-job section when the request comes from customer discovery, market validation, or a new product wedge. Use the full Job Spec template in [v1-learning-from-customers](../v1-learning-from-customers/SKILL.md) when you need the detail.
+- Add a compact customer-job section when the request comes from customer discovery, market validation, or a new product wedge.
 - Label assumptions and unresolved decisions when the input is a pasted request or lacks supporting context.
 
 ### 3. Write the PRD
@@ -56,7 +56,7 @@ Use these sections:
 [What this is and why]
 
 ## Customer Job
-[When customer evidence exists: summarize the customer slice, triggering circumstance, desired progress, current workaround, adoption obstacle, and success signal. Use the full Job Spec template in `v1-learning-from-customers` when the PRD needs deeper JTBD detail.]
+[When customer evidence exists: summarize the customer slice, triggering circumstance, desired progress, current workaround, adoption obstacle, and success signal.]
 
 ## Features
 - Feature 1
@@ -118,4 +118,4 @@ Use these sections:
 - Turn vague language into testable statements
 - Prefer bullets over prose
 - Include existing images with descriptive captions
-- Use `v1-learning-from-customers` first only when the user requests customer discovery or validation, or when unresolved customer scope prevents an implementable PRD. Missing customer evidence alone does not block a pasted-request draft; label its assumptions and unresolved decisions instead.
+- Stop for customer discovery only when the user requests it or when unresolved customer scope prevents an implementable PRD. Missing customer evidence alone does not block a pasted-request draft; label its assumptions and unresolved decisions instead.

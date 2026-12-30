@@ -12,8 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Public optional companion; installation and availability policy: README.md.
-EXTERNAL_SKILLS = {"ce-work"}
+# Public optional companions. Document installation and availability in README.md
+# before adding one.
+EXTERNAL_SKILLS: set[str] = set()
 SKILL_ROUTES = re.compile(
     r"`([a-z][a-z0-9-]+)`\s+skill\b|\bskill\s+`([a-z][a-z0-9-]+)`"
     r"|\b(?:use|load|invoke|run)\s+`\$([a-z][a-z0-9-]+)`", re.I

@@ -247,7 +247,7 @@ bars are acceptable. Never present incomplete coverage as unconditional approval
 
 Only when the user explicitly asks to fix findings. Classify: **AUTO-FIX** (mechanical, local, low-risk, no product judgment) vs **ASK** (behavior change, architecture choice, migration, public API change, security-sensitive, broad refactor, or uncertain). Apply AUTO-FIX items with `Edit`, then report `[AUTO-FIXED] file_path:line_number - Problem -> fix applied`. Batch ASK items in one concise question. Do not commit, push, or create PRs from this skill.
 
-If tests are already failing, invoke or recommend `v1-fix-tests`. If the issue is missing coverage, invoke or recommend `v1-write-tests` after the user approves adding tests.
+If tests are already failing for an unclear reason, invoke or recommend `v1-debug`. If the issue is missing coverage, add tests only after the user approves; each must be able to fail for the regression it guards.
 
 After fixes, review the resulting snapshot and record its revision or local
 diff/content snapshot. Report updated local finding dispositions and both local

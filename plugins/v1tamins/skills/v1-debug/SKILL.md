@@ -22,9 +22,8 @@ material, logs, tickets, or a plausible explanation authorize a mutation.
   there is an observed failure.
 - Use `v1-deep-research` when the task is to establish missing external facts
   across several sources.
-- When the work is limited to tests and needs no diagnosis of underlying
-  behavior, use `v1-e2e-testing` for browser test work or `v1-fix-tests` for
-  general suite repair.
+- When a test failure needs no diagnosis, fix it directly. Change the code
+  rather than weaken an assertion, unless the test itself is wrong.
 
 ## Workflow
 
@@ -256,7 +255,7 @@ rather than inventing variants of an exhausted hypothesis.
 
 | Domain | Useful feedback loop | Durable correction |
 | --- | --- | --- |
-| Software or data | Focused failing test, fixture, replay, trace, benchmark, or `git bisect run` | Convert the minimized reproduction into a regression test at the real seam; fix the origin of invalid state; run targeted plus proportionate regression checks |
+| Software or data | Focused failing test, fixture, replay, trace, benchmark, or `git bisect run` | Convert the minimized reproduction into a regression test at the real seam, and confirm it fails without the fix; fix the origin of invalid state; run targeted plus proportionate regression checks |
 | Service or operation | Health check, event query, bounded live probe, timing sample, or before/after metric | Contain impact, improve detection, fix the proven operational cause; define the outcome measure and review date |
 | Workflow or process | One representative case traced through every handoff, plus a working comparison case | Change the smallest rule, handoff, input, ownership, or feedback mechanism that addresses the proven cause |
 | Decision or forecast | Original assumptions and prediction compared with the observed outcome | Correct the invalid assumption or information flow; run the smallest reversible experiment that discriminates remaining uncertainty |

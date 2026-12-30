@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline regression checks for document and video conversion boundaries."""
+"""Offline regression checks for video conversion and research reports."""
 
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
@@ -7,7 +7,6 @@ import io
 import os
 from pathlib import Path
 import subprocess
-from subprocess import CompletedProcess
 import sys
 import tempfile
 import unittest
@@ -26,29 +25,11 @@ def load(name, path):
     return module
 
 
-DOC = load("md2docs", "plugins/v1tamins/skills/v1-md2docs/scripts/md2docs.py")
 VIDEO = load("video_to_gif", "plugins/v1tamins/skills/v1-prove-work/scripts/video_to_gif.py")
 RESEARCH = load("validate_report", "plugins/v1tamins/skills/v1-deep-research/scripts/validate_report.py")
 
 
 class DependencyTests(unittest.TestCase):
-    def test_missing_document_dependencies_fail_without_installing(self):
-        with tempfile.TemporaryDirectory() as directory:
-            isolated = Path(directory) / "venv"
-            venv.EnvBuilder(with_pip=False, symlinks=True).create(isolated)
-            source = Path(directory) / "source.md"
-            source.write_text("# Synthetic document\n")
-            result = subprocess.run(
-                [str(isolated / "bin" / "python"), DOC.__file__, str(source), "--no-open"],
-                env={"PATH": os.defpath, "HOME": directory, "PYTHONNOUSERSITE": "1"},
-                capture_output=True, text=True,
-            )
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Missing dependencies", result.stderr)
-            self.assertIn("-m venv", result.stderr)
-            self.assertNotIn("Installing:", result.stdout)
-            self.assertFalse((Path(directory) / ".md2docs").exists())
-
     def test_video_input_and_missing_dependencies_fail_without_installing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -87,94 +68,6 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(RESEARCH._check_citations(
             "## Findings\nSupported [1].\n## Bibliography\n[1] https://example.com/used\n"
         ), [])
-
-
-class DiagramTests(unittest.TestCase):
-    def test_document_without_mermaid_does_not_resolve_or_run_renderer(self):
-        source = "# Document\nNo diagram.\n"
-        with patch("shutil.which") as which, patch.object(DOC.subprocess, "run") as run:
-            self.assertEqual(DOC.render_mermaid_blocks(source), (source, []))
-        which.assert_not_called()
-        run.assert_not_called()
-
-    def test_absent_renderer_keeps_code_even_when_npx_is_available(self):
-        source = "```mermaid\ngraph TD; A-->B\n```"
-        with patch("shutil.which", side_effect=lambda name: "/bin/npx" if name == "npx" else None), \
-             patch.object(DOC.subprocess, "run") as run:
-            self.assertEqual(DOC.render_mermaid_blocks(source), (source, []))
-        run.assert_not_called()
-
-    def test_available_or_failed_renderer_never_falls_back_to_npx(self):
-        source = "```mermaid\ngraph TD; A-->B\n```"
-        for succeeds in (True, False):
-            with self.subTest(succeeds=succeeds):
-                def renderer(argv, **kwargs):
-                    self.assertEqual(argv[0], "/bin/mmdc")
-                    if succeeds:
-                        Path(argv[argv.index("-o") + 1]).write_bytes(b"image")
-                    return CompletedProcess(argv, 0 if succeeds else 1)
-
-                with patch("shutil.which", side_effect=lambda name: f"/bin/{name}") as which, \
-                     patch.object(DOC.subprocess, "run", side_effect=renderer) as run:
-                    text, images = DOC.render_mermaid_blocks(source)
-                self.assertEqual(which.call_args_list, [unittest.mock.call("mmdc")])
-                self.assertEqual(run.call_count, 1)
-                self.assertEqual(len(images), int(succeeds))
-                if not succeeds:
-                    self.assertIn("graph TD; A-->B", text)
-                    self.assertIn("```", text)
-
-    def render(self, source, renderer):
-        with patch("shutil.which", side_effect=lambda name: "mmdc" if name == "mmdc" else None):
-            with patch.object(DOC.subprocess, "run", side_effect=renderer):
-                return DOC.render_mermaid_blocks(source)
-
-    def test_failed_diagram_does_not_hide_later_success(self):
-        paths = []
-
-        def renderer(argv, **kwargs):
-            source = Path(argv[argv.index("-i") + 1])
-            output = Path(argv[argv.index("-o") + 1])
-            paths.append(source.parent)
-            failed = "invalid" in source.read_text()
-            # Failure may leave partial output, which must not be accepted.
-            output.write_bytes(b"partial" if failed else b"valid-image")
-            return CompletedProcess(argv, 1 if failed else 0)
-
-        text, images = self.render("```mermaid\ninvalid\n```\n```mermaid\ngraph TD; A-->B\n```", renderer)
-        result = DOC.inject_mermaid_images(text, images)
-        self.assertEqual(len(images), 1)
-        self.assertIn("invalid", result)
-        self.assertIn("<img ", result)
-        self.assertNotIn("MERMAID_IMAGE_", result)
-        self.assertEqual(len(set(paths)), 2)
-        self.assertTrue(all(not path.exists() for path in paths))
-
-    def test_failed_render_does_not_reuse_shared_temp_output(self):
-        with tempfile.TemporaryDirectory() as directory:
-            stale = Path(directory) / "md2docs_mermaid_0.png"
-            stale.write_bytes(b"another-document")
-            with patch.object(DOC.tempfile, "gettempdir", return_value=directory):
-                text, images = self.render("```mermaid\ninvalid\n```", lambda argv, **kw: CompletedProcess(argv, 1))
-            self.assertEqual(images, [])
-            self.assertIn("invalid", text)
-            self.assertEqual(stale.read_bytes(), b"another-document")
-
-    def test_timeout_cleans_up_source(self):
-        paths = []
-
-        def renderer(argv, **kwargs):
-            paths.append(Path(argv[argv.index("-i") + 1]).parent)
-            raise DOC.subprocess.TimeoutExpired(argv, 30)
-
-        _, images = self.render("```mermaid\ngraph TD; A-->B\n```", renderer)
-        self.assertEqual(images, [])
-        self.assertTrue(all(not path.exists() for path in paths))
-
-    def test_double_digit_placeholders_do_not_match_prefixes(self):
-        images = [f'<img alt="{i}">' for i in range(12)]
-        rendered = DOC.inject_mermaid_images("<p>MERMAID_IMAGE_10</p>\nMERMAID_IMAGE_1", images)
-        self.assertEqual(rendered, '<img alt="10">\n<img alt="1">')
 
 
 def quiet(call, *args, **kwargs):

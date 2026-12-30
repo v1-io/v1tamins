@@ -44,14 +44,14 @@ Classify the session before asking the first question:
 | Posture | Use When | Interview Bias |
 |---------|----------|----------------|
 | **Pre-flight alignment** | The task is known and the user wants to align quickly before implementation, editing, or dispatching parallel workers or subagents | One batch of consequential decisions, then an Alignment Contract ready for execution |
-| **Startup diagnostic** | Customer, revenue, fundraising, market, internal sponsor, adoption, or "worth building" language appears | Clarify the learning decision; switch to `v1-learning-from-customers` for discovery planning, question audits, notes synthesis, or demand review |
+| **Startup diagnostic** | Customer, revenue, fundraising, market, internal sponsor, adoption, or "worth building" language appears | Name the decision to inform, then look for real demand: the last time the problem happened, the current workaround and its cost, and any money or commitment. Compliments and "I would use it" are not evidence |
 | **Builder exploration** | Side project, learning, hackathon, open source, creative tool, or "cool thing" language appears | Delight, fastest demo, who to show, surprising combinations, next build step |
 | **Implementation spec** | The user wants a full spec, or the build still has unresolved design or requirements that need deeper discovery | Decisions, constraints, edge cases, integration, validation |
-| **Socratic operational diagnostic** | Bottleneck, queue, WIP, throughput, "everything is urgent", process failure, handoff delay, or stuck team language appears | Clarify the system boundary; switch to `v1-diagnosing-constraints` for constraint diagnosis |
+| **Socratic operational diagnostic** | Bottleneck, queue, WIP, throughput, "everything is urgent", process failure, handoff delay, or stuck team language appears | Name the system's goal, then find the one step that limits output: where work waits and what sits idle after it. Protect that step before adding capacity |
 
 Default to **Pre-flight alignment** when the task is known and the user asks to align before starting. Use the deeper postures when the problem, goal, or design still needs discovery or the user asks for a full spec.
 
-Default to **Startup diagnostic** when the user asks whether something is worth building. Default to **Builder exploration** when the user wants to riff before committing. Switch postures mid-interview if the user's answers reveal a different job. The two diagnostic postures are thin hand-offs: clarify the decision, then route to the skill named in the table.
+Default to **Startup diagnostic** when the user asks whether something is worth building. Default to **Builder exploration** when the user wants to riff before committing. Switch postures mid-interview if the user's answers reveal a different job.
 
 **Builder exploration prompts:**
 - What's the version you would be excited to show someone this week?
