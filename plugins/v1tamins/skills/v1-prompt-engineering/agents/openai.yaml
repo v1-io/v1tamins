@@ -1,8 +1,0 @@
-interface:
-  display_name: "Prompt Engineering"
-  short_description: "Review prompt contracts and failure modes"
-  default_prompt: "Use $v1-prompt-engineering to turn this prompt into an outcome, input, constraint, output, and done contract."
-
-policy:
-  allow_implicit_invocation: true
-  invocation_posture: implicit

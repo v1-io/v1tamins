@@ -17,13 +17,12 @@ Use `/v1-catch-up` for a short visual recap of what changed since the user's las
 
 ## Building something new (idea → shipped)
 
-1. `/v1-interview-me` — office-hours questioning to flesh out an idea before planning. Also tests whether an idea has real demand and finds the bottleneck in a stuck process.
+1. `/v1-interview-me` — office-hours questioning to flesh out an idea before planning, with an optional running glossary and decision records. Also tests whether an idea has real demand and finds the bottleneck in a stuck process.
 2. `/v1-prd` — turn the settled idea or ticket into requirements. `/v1-bare-bones` — strip an overscoped plan, diff, PR, skill, or architecture to the smallest useful version.
 3. Build: implement directly, then run `/v1-refine` before calling it done. For anything people see (UI, pages, components, slides, diagrams), `/v1-taste-buds` reads the existing design first, offers variants to pick from when the look is open, and can critique without editing.
 4. Ship: `/v1-land-pr` **(explicit)** commits, pushes, and opens or reuses a
    PR, then follows CI through review readiness. `/v1-pr-description` writes
-   a visual-first title and body. `/v1-prove-work` records browser evidence
-   after explicit capture confirmation.
+   a visual-first title and body.
 
 ## Reviewing code
 
@@ -40,7 +39,7 @@ Use `/v1-catch-up` for a short visual recap of what changed since the user's las
 ## Research and analysis
 
 - `/v1-figure-it-out` — check the deciding facts behind an ambiguous request or claim and prepare a reply or next move.
-- `/v1-deep-research` — multi-source research report. `/v1-autoresearch-skill` **(explicit)** — autonomous optimize-measure-keep loop against a measurable target.
+- `/v1-deep-research` — multi-source research report.
 - `/v1-reviewing-data-graphics` — audit charts and dashboards. `/v1-reviewing-usability` — review a UI or flow for user error.
 
 ## Communicating and documenting
@@ -50,9 +49,7 @@ Use `/v1-catch-up` for a short visual recap of what changed since the user's las
 - `/v1-html-it` — self-contained HTML page, report, or interactive PR walkthrough.
 - `/v1-explainer-video` — narrated animated explanation of a concept, process, or PR using your available renderer and speech provider.
 
-## Working on skills and prompts
+## Working on skills
 
 - `/v1-bigxtha-plugin` — design or audit an Agent Skills plugin as a system: capability owners, shared resources, handoffs, and change impact. For requested local fixes, it uses the individual authoring owner and retains plugin-level verification.
 - `/v1-skilling-it` — manage an Agent Skill from Canonical Source creation, editing, audit, and validation through separately gated packaging, installation, or publication. `/v1-canon2skill` — mine source material for candidate skill ideas before authoring.
-- `/v1-prompt-engineering` — work on general prompts, system prompts, hooks, or sub-agent briefs for any model or host, including GPT-5.5 and OpenRouter specifics; use `/v1-skilling-it` when the artifact is an Agent Skill.
-- `/v1-shared-language` — extract a domain glossary from the conversation.

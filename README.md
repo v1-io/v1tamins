@@ -12,7 +12,7 @@
 **Small, reusable skills for healthier AI-assisted development.**
 
 v1tamins is an open-source plugin for [Claude Code](https://claude.ai/code) and
-[Codex](https://openai.com/codex/). It packages 29 focused skills for planning,
+[Codex](https://openai.com/codex/). It packages 25 focused skills for planning,
 debugging, reviewing, shipping, research, documentation, and product work. Use
 one skill for a specific job or combine several into a repeatable workflow.
 
@@ -161,7 +161,6 @@ These common entry points cover much of the day-to-day work:
 | Review a branch or PR before merge | [`/v1-deep-review`](plugins/v1tamins/skills/v1-deep-review/SKILL.md) |
 | Open a PR or take it through CI to review readiness | [`/v1-land-pr`](plugins/v1tamins/skills/v1-land-pr/SKILL.md) |
 | Write a PR title and visual summary | [`/v1-pr-description`](plugins/v1tamins/skills/v1-pr-description/SKILL.md) |
-| Record UI evidence for a PR | [`/v1-prove-work`](plugins/v1tamins/skills/v1-prove-work/SKILL.md) |
 | Design, restyle, or critique a UI, page, slide, or diagram | [`/v1-taste-buds`](plugins/v1tamins/skills/v1-taste-buds/SKILL.md) |
 | Build a standalone interactive walkthrough | [`/v1-html-it`](plugins/v1tamins/skills/v1-html-it/SKILL.md) |
 | Explain a concept or PR through narrated animation | [`/v1-explainer-video`](plugins/v1tamins/skills/v1-explainer-video/SKILL.md) |
@@ -192,7 +191,6 @@ that matches the job.
 | [`/v1-what-next`](plugins/v1tamins/skills/v1-what-next/SKILL.md) | The thread has paused and needs a clear next move, batched run, or cold-handoff brief. |
 | [`/v1-interview-me`](plugins/v1tamins/skills/v1-interview-me/SKILL.md) | An idea, ticket, or feature request needs structured questions before implementation. |
 | [`/v1-bare-bones`](plugins/v1tamins/skills/v1-bare-bones/SKILL.md) | A plan, diff, PR, skill, prompt, or architecture needs stripping to its smallest useful scope. |
-| [`/v1-shared-language`](plugins/v1tamins/skills/v1-shared-language/SKILL.md) | A team or codebase needs one clear domain vocabulary. |
 | [`/v1-prd`](plugins/v1tamins/skills/v1-prd/SKILL.md) | A feature request needs a product requirements document. |
 | [`/v1-reviewing-usability`](plugins/v1tamins/skills/v1-reviewing-usability/SKILL.md) | A UI or flow needs a usability review. |
 
@@ -228,7 +226,6 @@ that matches the job.
 | [`/v1-pr-description`](plugins/v1tamins/skills/v1-pr-description/SKILL.md) | A PR needs a title and visual-first body with evidence and merge danger. |
 | [`/v1-land-pr`](plugins/v1tamins/skills/v1-land-pr/SKILL.md) | A branch needs commit, push, and PR creation or CI and review follow-through. |
 | [`/v1-address-review`](plugins/v1tamins/skills/v1-address-review/SKILL.md) | Existing PR review threads need resolution. |
-| [`/v1-prove-work`](plugins/v1tamins/skills/v1-prove-work/SKILL.md) | Browser behavior needs a GIF as review evidence, with explicit confirmation before capture. |
 
 </details>
 
@@ -239,7 +236,6 @@ that matches the job.
 | --- | --- |
 | [`/v1-figure-it-out`](plugins/v1tamins/skills/v1-figure-it-out/SKILL.md) | An ambiguous request or claim needs verified facts and a ready reply or next move. |
 | [`/v1-deep-research`](plugins/v1tamins/skills/v1-deep-research/SKILL.md) | A complex question needs iterative multi-source research. |
-| [`/v1-autoresearch-skill`](plugins/v1tamins/skills/v1-autoresearch-skill/SKILL.md) | A measurable target needs an autonomous optimization loop. |
 | [`/v1-canon2skill`](plugins/v1tamins/skills/v1-canon2skill/SKILL.md) | Source material needs reusable skill ideas. |
 | [`/v1-skin-suit`](plugins/v1tamins/skills/v1-skin-suit/SKILL.md) | Draft from scratch, rewrite stiff prose, or set a natural writing style for a task. |
 | [`/v1-html-it`](plugins/v1tamins/skills/v1-html-it/SKILL.md) | A review, report, prototype, or explainer needs a self-contained HTML artifact. |
@@ -256,7 +252,6 @@ that matches the job.
 | [`/v1-phone-a-friend`](plugins/v1tamins/skills/v1-phone-a-friend/SKILL.md) | Work needs an independent model or runtime opinion. |
 | [`/v1-skilling-it`](plugins/v1tamins/skills/v1-skilling-it/SKILL.md) | An Agent Skill needs creation, editing, audit, validation, or a Canonical Source decision. |
 | [`/v1-bigxtha-plugin`](plugins/v1tamins/skills/v1-bigxtha-plugin/SKILL.md) | A skill plugin needs capability boundaries, shared-resource ownership, handoff review, or cross-skill change analysis. |
-| [`/v1-prompt-engineering`](plugins/v1tamins/skills/v1-prompt-engineering/SKILL.md) | A prompt, system prompt, hook, or sub-agent brief needs improvement. |
 
 </details>
 
@@ -282,7 +277,7 @@ There is no supported `agent-only` posture. Parent workflows such as
 `/v1-review-board` and `/v1-land-pr` stay explicit even when their child
 skills are available for implicit use.
 
-Some skills can push Git changes, launch peer agents, record browser proof, or
+Some skills can push Git changes, launch peer agents, capture screenshots, or
 update external systems. Their metadata records those side effects, but
 metadata does not replace user approval or host permissions. Read the selected
 skill before allowing a consequential action.
@@ -368,7 +363,7 @@ Markdown form, call a model, or prove runtime reachability or behavior.
 
 Offline tests cover invocation-policy and portability checks, plus shipped
 helpers for peer discovery, process supervision, credential filtering, and
-artifact conversion. Run the affected commands when changing those components:
+report checks. Run the affected commands when changing those components:
 
 ```bash
 ruby scripts/test-check-skill-metadata.rb
@@ -381,8 +376,7 @@ bash scripts/test-peer-run.sh
 python3 scripts/test-pr-description.py
 python3 scripts/test-address-review.py
 python3 scripts/test-pr-review-ops.py
-python3 scripts/test-artifact-converters.py
-python3 scripts/test-with-server.py
+python3 scripts/test-validate-report.py
 python3 scripts/test-lint-skill.py
 python3 scripts/test-skill-ops.py
 python3 scripts/test-plugin-inventory.py

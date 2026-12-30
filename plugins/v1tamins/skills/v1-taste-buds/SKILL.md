@@ -35,7 +35,6 @@ Hand off when another skill owns the question:
 - `v1-html-it` owns the job, structure, and delivery of a standalone HTML
   artifact, and `v1-explainer-video` owns narrated animation. Supply their
   visual decisions from this skill; they keep the overall result.
-- `v1-prove-work` to record finished browser behavior as evidence.
 
 Native iOS and Android platform conventions are outside this skill. Apply the
 floor to such screens and say that platform guidance was not applied.

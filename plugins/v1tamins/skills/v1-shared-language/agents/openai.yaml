@@ -1,8 +1,0 @@
-interface:
-  display_name: "Shared Language"
-  short_description: "Build a domain glossary and flag ambiguous terms."
-  default_prompt: "Use $v1-shared-language to create a shared domain glossary from this conversation."
-
-policy:
-  allow_implicit_invocation: true
-  invocation_posture: implicit
