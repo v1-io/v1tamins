@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -15,13 +18,31 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "plugins/v1tamins/skills/v1-bigxtha-plugin/scripts/plugin_inventory.py"
 PLUGIN_ROOT = REPO_ROOT / "plugins/v1tamins"
 
+sys.dont_write_bytecode = True
+_inv_spec = importlib.util.spec_from_file_location("plugin_inventory", SCRIPT)
+assert _inv_spec and _inv_spec.loader
+plugin_inventory_mod = importlib.util.module_from_spec(_inv_spec)
+_inv_spec.loader.exec_module(plugin_inventory_mod)
 
-def run_inv(*args: str) -> subprocess.CompletedProcess[str]:
+
+def run_inv_subprocess(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
         check=False,
+    )
+
+
+def run_inv(*args: str) -> subprocess.CompletedProcess[str]:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        try:
+            rc = int(plugin_inventory_mod.main(list(args)))
+        except SystemExit as exc:
+            rc = exc.code if isinstance(exc.code, int) else 1
+    return subprocess.CompletedProcess(
+        [sys.executable, str(SCRIPT), *args], rc, stdout.getvalue(), stderr.getvalue()
     )
 
 
@@ -32,7 +53,7 @@ def write_text(path: Path, content: str) -> None:
 
 class TestPluginInventory(unittest.TestCase):
     def test_describe_schema(self) -> None:
-        proc = run_inv("--describe-schema")
+        proc = run_inv_subprocess("--describe-schema")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         schema = json.loads(proc.stdout)
         self.assertEqual(schema["tool"], "plugin_inventory")
@@ -256,11 +277,11 @@ class TestPluginInventory(unittest.TestCase):
 
     def test_missing_root_and_invalid_cli_flags_emit_structured_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            missing = run_inv(str(Path(tmp) / "does-not-exist"), "--json")
+            missing = run_inv_subprocess(str(Path(tmp) / "does-not-exist"), "--json")
             self.assertEqual(missing.returncode, 2)
             self.assertEqual(json.loads(missing.stderr)["error"]["code"], "path_not_found")
 
-            bad_flag = run_inv("--unknown-flag")
+            bad_flag = run_inv_subprocess("--unknown-flag")
             self.assertEqual(bad_flag.returncode, 2)
             self.assertEqual(json.loads(bad_flag.stderr)["error"]["code"], "invalid_argument")
 
