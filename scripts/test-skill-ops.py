@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -22,8 +25,14 @@ LINT_SCRIPT = REPO_ROOT / "plugins/v1tamins/skills/v1-skilling-it/scripts/lint_s
 SKILLING_IT_DIR = REPO_ROOT / "plugins/v1tamins/skills/v1-skilling-it"
 BIGXTHA_DIR = REPO_ROOT / "plugins/v1tamins/skills/v1-bigxtha-plugin"
 
+sys.dont_write_bytecode = True
+_ops_spec = importlib.util.spec_from_file_location("skill_ops", SCRIPT)
+assert _ops_spec and _ops_spec.loader
+skill_ops_mod = importlib.util.module_from_spec(_ops_spec)
+_ops_spec.loader.exec_module(skill_ops_mod)
 
-def run_ops(
+
+def run_ops_subprocess(
     *args: str,
     stdin_text: str | None = None,
     script: Path = SCRIPT,
@@ -37,6 +46,24 @@ def run_ops(
     )
 
 
+def run_ops(
+    *args: str,
+    stdin_text: str | None = None,
+    script: Path = SCRIPT,
+) -> subprocess.CompletedProcess[str]:
+    if script != SCRIPT or stdin_text is not None:
+        return run_ops_subprocess(*args, stdin_text=stdin_text, script=script)
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        try:
+            rc = int(skill_ops_mod.main(list(args)))
+        except SystemExit as exc:
+            rc = exc.code if isinstance(exc.code, int) else 1
+    return subprocess.CompletedProcess(
+        [sys.executable, str(script), *args], rc, stdout.getvalue(), stderr.getvalue()
+    )
+
+
 def inspect_digests(target: Path) -> dict[str, str | None]:
     proc = run_ops("inspect", str(target), "--root", str(target.parent))
     if proc.returncode:
@@ -45,17 +72,20 @@ def inspect_digests(target: Path) -> dict[str, str | None]:
 
 
 def run_lint(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(LINT_SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        check=False,
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        try:
+            rc = int(skill_ops_mod.lint_mod.main(list(args)))
+        except SystemExit as exc:
+            rc = exc.code if isinstance(exc.code, int) else 1
+    return subprocess.CompletedProcess(
+        [sys.executable, str(LINT_SCRIPT), *args], rc, stdout.getvalue(), stderr.getvalue()
     )
 
 
 class TestSkillOpsSchema(unittest.TestCase):
     def test_describe_schema_exposes_write_contract(self) -> None:
-        proc = run_ops("--describe-schema")
+        proc = run_ops_subprocess("--describe-schema")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         schema = json.loads(proc.stdout)
         self.assertEqual(schema["tool"], "skill_ops")
@@ -567,12 +597,12 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             digests = inspect_digests(target_upper)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 f1 = pool.submit(
-                    run_ops, "upsert-metadata", str(target_upper),
+                    run_ops_subprocess, "upsert-metadata", str(target_upper),
                     "--request", json.dumps({"expected_digests": digests, "openai": {"interface": {"short_description": "Upper"}}}),
                     "--host", "all", "--root", str(root),
                 )
                 f2 = pool.submit(
-                    run_ops, "upsert-metadata", str(target_lower),
+                    run_ops_subprocess, "upsert-metadata", str(target_lower),
                     "--request", json.dumps({"expected_digests": digests, "openai": {"interface": {"short_description": "Lower"}}}),
                     "--host", "all", "--root", str(root),
                 )
@@ -600,7 +630,7 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 futs = [
                     pool.submit(
-                        run_ops, "init", str(target), "--request", json.dumps(init_payload),
+                        run_ops_subprocess, "init", str(target), "--request", json.dumps(init_payload),
                         "--host", "all", "--root", str(root),
                     )
                     for _ in range(2)
@@ -623,11 +653,11 @@ class TestSkillOpsInitAndUpsert(unittest.TestCase):
             })
             with ThreadPoolExecutor(max_workers=2) as pool:
                 f1 = pool.submit(
-                    run_ops, "upsert-metadata", str(target), "--request", req1,
+                    run_ops_subprocess, "upsert-metadata", str(target), "--request", req1,
                     "--host", "all", "--root", str(root),
                 )
                 f2 = pool.submit(
-                    run_ops, "upsert-metadata", str(target), "--request", req2,
+                    run_ops_subprocess, "upsert-metadata", str(target), "--request", req2,
                     "--host", "all", "--root", str(root),
                 )
                 up_results = [f1.result(), f2.result()]

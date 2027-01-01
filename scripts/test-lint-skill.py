@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -19,18 +21,31 @@ BIGXTHA_DIR = REPO_ROOT / "plugins/v1tamins/skills/v1-bigxtha-plugin"
 LAND_PR_DIR = REPO_ROOT / "plugins/v1tamins/skills/v1-land-pr"
 ADDRESS_REVIEW_DIR = REPO_ROOT / "plugins/v1tamins/skills/v1-address-review"
 
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("lint_skill", SCRIPT)
 lint_skill_mod = importlib.util.module_from_spec(spec)
 assert spec.loader is not None
 spec.loader.exec_module(lint_skill_mod)
 
 
-def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+def run_cli_subprocess(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
         check=False,
+    )
+
+
+def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        try:
+            rc = int(lint_skill_mod.main(list(args)))
+        except SystemExit as exc:
+            rc = exc.code if isinstance(exc.code, int) else 1
+    return subprocess.CompletedProcess(
+        [sys.executable, str(SCRIPT), *args], rc, stdout.getvalue(), stderr.getvalue()
     )
 
 
@@ -135,7 +150,7 @@ class DescribeSchemaTests(unittest.TestCase):
                 self.assertIn("missing_skill_dir_arg", payload["finding_codes"])
 
     def test_describe_schema_default_scope_is_all(self) -> None:
-        res = run_cli("--describe-schema")
+        res = run_cli_subprocess("--describe-schema")
         self.assertEqual(res.returncode, 0, res.stderr)
         payload = json.loads(res.stdout)
         self.assertEqual(payload["scope"], "all")
@@ -640,7 +655,7 @@ class ErrorFindingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             empty_dir = Path(tmp) / "empty-skill"
             empty_dir.mkdir()
-            res = run_cli(str(empty_dir), "--json")
+            res = run_cli_subprocess(str(empty_dir), "--json")
             self.assertEqual(res.returncode, 1)
             r = json.loads(res.stdout)
             self.assertFalse(r["ok"])
@@ -648,7 +663,7 @@ class ErrorFindingTests(unittest.TestCase):
             self.assertIn("missing_skill_md", {f["code"] for f in r["findings"]})
 
             missing = Path(tmp) / "does-not-exist"
-            res_missing = run_cli(str(missing), "--json")
+            res_missing = run_cli_subprocess(str(missing), "--json")
             self.assertEqual(res_missing.returncode, 2)
             err_env = json.loads(res_missing.stderr)
             self.assertFalse(err_env["ok"])

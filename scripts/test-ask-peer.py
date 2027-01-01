@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -15,18 +16,39 @@ HELPER = Path(__file__).resolve().parents[1] / "plugins/v1tamins/skills/v1-phone
 
 
 class AskPeerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._template_dir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._template_dir.cleanup)
+        cls._template_repo = Path(cls._template_dir.name).resolve() / "repo"
+        cls._template_repo.mkdir()
+        (cls._template_repo / "file.txt").write_text("one\n")
+        git = ["git", "-C", str(cls._template_repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "init"]):
+            subprocess.run([*git, *args], check=True)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
         self.repo = self.root / "repo"
-        self.repo.mkdir()
-        (self.repo / "file.txt").write_text("one\n")
-        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
-        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "init"]):
-            subprocess.run([*git, *args], check=True)
+        shutil.copytree(self._template_repo, self.repo)
         (self.root / "bin").mkdir()
         (self.root / "prompt.txt").write_text("What is wrong?\n")
+
+    def assert_process_gone(self, pid, timeout=2.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.01)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return
+        self.fail(f"grandchild process {pid} survived")
 
     def fake(self, name, body):
         path = self.root / "bin" / name
@@ -97,18 +119,26 @@ class AskPeerTests(unittest.TestCase):
                 (self.root / "run").rename(self.root / f"done-{index}")
 
     def test_closing_the_terminal_stops_the_peer(self):
-        self.fake("agy", 'touch "$HOME/started"; (sleep 2; touch "$HOME/survived") & sleep 20')
+        self.fake(
+            "agy",
+            'sleep 20 & printf "%s\\n" "$!" > "$HOME/child.pid.tmp" && mv "$HOME/child.pid.tmp" "$HOME/child.pid"; wait',
+        )
         helper = subprocess.Popen(
             [sys.executable, str(HELPER), "--cli", "agy", "--prompt-file", str(self.root / "prompt.txt"),
              "--run-dir", str(self.root / "run"), "--repo", str(self.repo)],
             env={"PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "HOME": str(self.root)},
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        while not (self.root / "started").exists():
-            time.sleep(0.02)
+        self.addCleanup(lambda: (helper.kill(), helper.wait()) if helper.poll() is None else None)
+        pid_file = self.root / "child.pid"
+        deadline = time.monotonic() + 5.0
+        while not pid_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(pid_file.is_file(), "grandchild did not record its PID before SIGHUP")
+        child_pid = int(pid_file.read_text().strip())
+        os.kill(child_pid, 0)
         helper.send_signal(signal.SIGHUP)
         self.assertEqual(helper.wait(timeout=10), 128 + signal.SIGHUP)
-        time.sleep(2.5)
-        self.assertFalse((self.root / "survived").exists())
+        self.assert_process_gone(child_pid)
 
     def test_failures_and_repository_changes_are_not_success(self):
         for body, expected in (("exit 3", ("failed", False)), ("true", ("empty", False)),
@@ -121,12 +151,15 @@ class AskPeerTests(unittest.TestCase):
                 (self.root / "run").rename(self.root / f"done-{expected[0]}")
 
     def test_timeout_stops_the_peer_and_its_children(self):
-        self.fake("agy", '(sleep 3; touch "$HOME/survived") & sleep 20')
-        started = time.monotonic()
+        self.fake(
+            "agy",
+            'sleep 20 & printf "%s\\n" "$!" > "$HOME/child.pid.tmp" && mv "$HOME/child.pid.tmp" "$HOME/child.pid"; wait',
+        )
         result, output = self.ask("agy", "--timeout", "1")
         self.assertEqual((result.returncode, output["state"]), (1, "timed_out"))
-        time.sleep(max(0, 4 - (time.monotonic() - started)))
-        self.assertFalse((self.root / "survived").exists())
+        pid_file = self.root / "child.pid"
+        self.assertTrue(pid_file.is_file(), "grandchild did not record its PID before timeout")
+        self.assert_process_gone(int(pid_file.read_text().strip()))
 
 
 if __name__ == "__main__":
