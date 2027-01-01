@@ -117,11 +117,12 @@ with the result and the next plan.
   skill marked `explicit_only`, such as `/v1-review-board`, give the user its
   command instead of doing its work another way.
 
-**Add a question card only if the whole plan stays on screen.** Text you write
-before a card may reach the user as a one-line summary. So first show the plan
-and the offer with a tool that displays a message in full. If the question tool
-returns at once, ask first and then write them as your reply. If you can do
-neither, skip the card.
+**Ask on a question card whenever the whole plan can stay on screen.** Text you
+write before a card may reach the user as a one-line summary. So find a tool
+that displays a message in full, searching if your tools load on demand, and
+show the plan and the offer with it before the card. If the question tool
+returns at once, ask first and then write them as your reply. If neither is
+possible, skip the card.
 
 On the card, ask how far to go, then the "Needs you" questions that fit, with
 your recommendation first and options that make sense on their own. If the card
