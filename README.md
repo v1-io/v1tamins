@@ -275,8 +275,10 @@ between packaging checks and live verification.
 Changesets own version updates. When a release change reaches `main`, the
 release workflow opens or updates a **Version Packages** PR. That generated PR
 updates `package.json` and `CHANGELOG.md`, then keeps the Claude Code and Codex
-plugin manifest versions in lockstep. The package is private to npm tooling;
-the workflow does not publish it to a package registry.
+plugin manifest versions in lockstep. The workflow also runs the `validate`
+check on that PR's latest commit and shows the result there. GitHub lists
+another run that waits for approval, which you can ignore. The package is
+private to npm tooling; the workflow does not publish it to a package registry.
 
 Local runtime artifacts under `.v1tamins/` remain ignored. Keep raw
 transcripts and credentials out of contributions.
