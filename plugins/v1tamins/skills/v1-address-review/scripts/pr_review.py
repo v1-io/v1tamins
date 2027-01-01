@@ -339,7 +339,7 @@ def ready(args):
     result = {
         "ready": not left, "url": pr["url"], "head": pr["headRefOid"], "draft": pr["isDraft"],
         "review_decision": pr["reviewDecision"] or None, "blockers": left, "allowed": allowed,
-        # GitHub can't mark these as handled, so a person or agent has to check them.
+        # These can't be resolved like a thread, so a person or agent has to check them.
         "check_by_hand": {"review_summaries": len(talk["reviews"]), "comments": len(talk["comments"])},
     }
     if args.mark_ready and not left and pr["isDraft"]:

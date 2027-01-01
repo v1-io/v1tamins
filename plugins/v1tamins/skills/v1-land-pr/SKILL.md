@@ -131,8 +131,9 @@ checks at all, or an open thread, including an outdated one.
   decide, or a required check that only starts once the PR leaves draft, add
   `--allow "<id>" "<reason>"` and report it. A required check that failed or is
   pending can't be allowed.
-- **Check the rest yourself.** GitHub can't mark review summaries and PR comments
-  as handled, so `check_by_hand` only counts them. Confirm each has an answer.
+- **Check the rest yourself.** Review summaries and PR comments can't be resolved
+  like a thread, so `check_by_hand` only counts the ones still showing. Confirm
+  each has an answer.
 - **If it returns an `error`,** look at the PR before you say what state it is in.
 
 ## Report
