@@ -86,7 +86,9 @@ Name a skill when you want a specific workflow. These examples use Claude Code's
 ```
 
 You can also describe the job in plain language. The runtime can pick any skill
-that isn't marked **explicit** below.
+that isn't marked **explicit** below. Codex 0.178 and later show the model only
+the names of skills by default, so name the skill there unless its name already
+fits your request.
 
 ## How it works
 
@@ -108,9 +110,9 @@ flowchart LR
 
 - **One source.** Both runtimes load the same files from
   `plugins/v1tamins/skills/v1-<name>/`.
-- **Short descriptions.** A runtime picks a skill from its description before it
-  loads the full `SKILL.md`, so descriptions hold only the purpose and natural
-  trigger phrases.
+- **Short descriptions.** Claude Code picks a skill from its name and description
+  before it loads the full `SKILL.md`, so descriptions hold only the purpose and
+  natural trigger phrases.
 - **A declared posture.** Each skill says whether the runtime may select it.
 - **Two kinds of checks.** The validator covers packaging. A live check covers
   how a skill behaves.

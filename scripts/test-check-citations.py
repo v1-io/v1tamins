@@ -36,10 +36,9 @@ class CheckCitationsTests(unittest.TestCase):
     def test_every_mismatch_is_listed(self):
         self.assertEqual(
             self.check(
-                "## Findings\nSupported [1][3][4][5][6] and [7, 8].\n"
+                "## Findings\nSupported [1][3][4] and [7, 8].\n"
                 "## Bibliography\n[1] https://example.com/a\n[1] https://example.com/b\n"
-                "[2] https://example.com/c\n[3] A book (2026)\n[5] [Notes]()\n"
-                "[6] [Notes](notes.md\n[9-12] and others\n"
+                "[2] https://example.com/c\n[3] A book (2026)\n[9-12] and others\n"
             ),
             (
                 1,
@@ -50,11 +49,18 @@ class CheckCitationsTests(unittest.TestCase):
                     "[2] is in the bibliography but never cited",
                     "[1] is the number of more than one entry",
                     "[3] has no link",
-                    "[5] has no link",
-                    "[6] has no link",
                 ],
             ),
         )
+
+    def test_a_link_has_to_be_complete_and_lead_somewhere(self):
+        good = ["<https://example.com>", "[A](https://example.com/a_(b))", '[Notes](<../my notes.md> "Mine")']
+        bad = ["[A]()", "[A](<>)", "[A](https://)", "[A](notes.md", "[A](https://example.com/a",
+               "[A](https://example.com/a (2026)", "example.com/a"]
+        for entry in good + bad:
+            with self.subTest(entry=entry):
+                _, lines = self.check(f"Claim [1].\n## Bibliography\n[1] {entry}\n")
+                self.assertEqual(lines, ["[1] has no link" if entry in bad else "Citations and bibliography match."])
 
     def test_report_without_numbered_entries_fails(self):
         for report in ("No sources.\n", "Claim [1].\n## Bibliography\n- https://example.com\n"):

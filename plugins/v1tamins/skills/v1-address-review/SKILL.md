@@ -34,11 +34,12 @@ python3 "$SKILL_ROOT/scripts/pr_review.py" ledger <pr> [<pr> ...]
 `gh api --paginate 'repos/<owner>/<repo>/pulls?state=open&per_page=100' --jq '.[].html_url'`.
 
 The ledger holds everything still open at the PR's current head: unresolved
-threads, review summaries, comments, checks and their annotations. It leaves out
-resolved threads and minimized comments and says how many. Add `--all` to see
-them, for example to find what an earlier round decided, or `--json` for the full
-data. Outdated threads stay in, because a new commit can move the code without
-fixing the problem.
+threads, review summaries, comments, checks with their annotations, and required
+checks that haven't reported. It leaves out resolved threads and minimized
+comments and says how many. Add `--all` to see them, for example to find what an
+earlier round decided. Add `--json` for the full data, including the HTML
+comments that GitHub hides. Outdated threads stay in, because a new commit can
+move the code without fixing the problem.
 
 If a PR can't be read, report it and the error. Never work from part of its
 feedback.
@@ -67,10 +68,11 @@ problem against the current code, apart from the suggested fix.
   the repository's own rules before you dismiss one about architecture.
 - Stay within the feedback. Don't start a new review.
 
-**Failing checks.** Read the log before you change code:
-`gh run view <run-id> --repo <owner>/<repo> --log-failed`. If the failure is
-flaky, stale or the infrastructure's, rerun the job once if the request allows
-it, then report what you saw. Don't guess at a fix.
+**Failing checks.** Read the log before you change code. For GitHub Actions, run
+`gh run view --job <job-id> --repo <owner>/<repo> --log-failed`, with the number
+at the end of the check's link as the job ID. If the failure is flaky, stale or
+the infrastructure's, rerun the job once if the request allows it, then report
+what you saw. Don't guess at a fix.
 
 ## 3. Fix
 

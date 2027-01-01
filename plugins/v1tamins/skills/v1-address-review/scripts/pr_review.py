@@ -37,23 +37,26 @@ LISTS = {
         nodes { __typename
           ... on CheckRun { id databaseId name status conclusion startedAt detailsUrl permalink title summary text
             isRequired(pullRequestNumber: $number)
-            checkSuite { app { slug } workflowRun { event workflow { id name } } }
+            checkSuite { id app { slug } workflowRun { event workflow { id name } } }
             annotations(first: 50) { totalCount
               nodes { annotationLevel path message rawDetails title location { start { line } } } } }
           ... on StatusContext { id context state description targetUrl createdAt
             isRequired(pullRequestNumber: $number) } }
         pageInfo { hasNextPage endCursor } } } } } }""",
 }
-# GitHub's list of checks leaves out a required check that hasn't reported. The base branch's rules name it.
-RULES = """query($owner: String!, $repo: String!, $number: Int!) {
-  repository(owner: $owner, name: $repo) { pullRequest(number: $number) { baseRef {
+# GitHub's list of checks leaves out a required check that hasn't reported. The branch's rules name it.
+RULES = """query($owner: String!, $repo: String!, $branch: String!, $endCursor: String) {
+  repository(owner: $owner, name: $repo) { ref(qualifiedName: $branch) {
     refUpdateRule { requiredStatusCheckContexts }
-    rules(first: 100) { nodes { parameters {
-      ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } } } } } }"""
+    rules(first: 100, after: $endCursor) {
+      nodes { parameters { ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } }
+      pageInfo { hasNextPage endCursor } } } } }"""
+MOVED = "the head moved while it was being read, so run this again"
 CHECK_STATES = ("failed", "pending", "neutral", "skipped", "passed")
 # Code is matched first and kept, because a reviewer may be discussing an HTML comment.
 CODE_OR_HIDDEN = re.compile(
-    r"(^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\2|\Z)|(?<!`)(`+)(?!`).*?(?<!`)\3(?!`))|<!--.*?-->", re.M | re.S)
+    r"(^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\2[`~]*[ \t]*$|\Z)|(?<!`)(`+)(?!`).*?(?<!`)\3(?!`))"
+    r"|<!--.*?-->(?:\s*<!--.*?-->)*", re.M | re.S)
 
 
 class Failed(Exception):
@@ -80,15 +83,16 @@ def find(target):
     return {**pr, "host": url.netloc, "owner": owner, "repo": repo}
 
 
-def ask(pr, query, *flags):
-    return json.loads(gh("api", "graphql", "--hostname", pr["host"], *flags, "-f", "query=" + query,
-                         "-f", "owner=" + pr["owner"], "-f", "repo=" + pr["repo"], "-F", f"number={pr['number']}"))
+def ask(pr, query, *variables):
+    """Return every page of a query."""
+    return json.loads(gh("api", "graphql", "--hostname", pr["host"], "--paginate", "--slurp", "-f", "query=" + query,
+                         "-f", "owner=" + pr["owner"], "-f", "repo=" + pr["repo"], *variables))
 
 
 def fetch(pr, name):
     """Return every item of one list. A list read across two commits is not usable."""
     items = []
-    for page in ask(pr, QUERY % LISTS[name], "--paginate", "--slurp"):
+    for page in ask(pr, QUERY % LISTS[name], "-F", f"number={pr['number']}"):
         data = page["data"]["repository"]["pullRequest"]
         heads = {pr["headRefOid"], data["headRefOid"]}
         if name == "checks":
@@ -96,18 +100,25 @@ def fetch(pr, name):
             heads.add(commit["oid"])
             data["list"] = (commit["statusCheckRollup"] or {}).get("contexts", {"nodes": []})
         if len(heads) > 1:
-            raise Failed("the head moved while it was being read, so run this again")
+            raise Failed(MOVED)
         items += data["list"]["nodes"]
     return items
 
 
-def unreported(pr, checks):
-    """Return the names of required checks that haven't reported on this commit."""
-    base = ask(pr, RULES)["data"]["repository"]["pullRequest"]["baseRef"] or {}
-    required = set((base.get("refUpdateRule") or {}).get("requiredStatusCheckContexts") or [])
-    for rule in (base.get("rules") or {"nodes": []})["nodes"]:
-        required.update(item["context"] for item in (rule["parameters"] or {}).get("requiredStatusChecks", []))
-    return sorted(required - {check["context"] for check in checks})
+def required_names(pr):
+    """Return the names of the checks that have to pass before this PR can merge."""
+    pull = json.loads(gh("api", f"repos/{pr['owner']}/{pr['repo']}/pulls/{pr['number']}", "--hostname", pr["host"]))
+    if pull["head"]["sha"] != pr["headRefOid"]:
+        raise Failed(MOVED)
+    # GitHub holds every PR in a stack to the rules of the branch the whole stack targets.
+    branch = (pull.get("stack") or pull)["base"]["ref"]
+    names = set()
+    for page in ask(pr, RULES, "-f", f"branch=refs/heads/{branch}"):
+        ref = page["data"]["repository"]["ref"] or {}
+        names.update((ref.get("refUpdateRule") or {}).get("requiredStatusCheckContexts") or [])
+        for rule in (ref.get("rules") or {"nodes": []})["nodes"]:
+            names.update(item["context"] for item in (rule["parameters"] or {}).get("requiredStatusChecks", []))
+    return names
 
 
 def author(item):
@@ -127,7 +138,7 @@ def describe_check(node):
     done = node["status"] == "COMPLETED"
     state = {"SUCCESS": "passed", "NEUTRAL": "neutral", "SKIPPED": "skipped"}.get(node["conclusion"], "failed")
     return {
-        "id": node["id"], "run_id": node["databaseId"], "context": node["name"],
+        "id": node["id"], "check_run_id": node["databaseId"], "context": node["name"],
         "name": f"{run['workflow']['name']} / {node['name']} ({run['event']})" if run
                 else f"{node['name']} ({(suite['app'] or {'slug': 'app'})['slug']})",
         "state": state if done else "pending", "result": node["conclusion"] if done else node["status"],
@@ -154,15 +165,21 @@ def latest(nodes):
         when = node.get("startedAt") or node.get("createdAt")
         return when or ("" if node["status"] == "COMPLETED" else "queued")  # "queued" sorts after any date.
 
+    def suite(node):
+        return same(node), node["__typename"] == "CheckRun" and node["checkSuite"]["id"]
+
     newest = {}
     for node in nodes:
         newest[same(node)] = max(newest.get(same(node), ""), started(node))
-    return [node for node in nodes if started(node) == newest[same(node)]]
+    # GitHub lists only the newest attempt in a suite, so two checks there with one name are different jobs.
+    current = {suite(node) for node in nodes if started(node) == newest[same(node)]}
+    return [node for node in nodes if suite(node) in current]
 
 
 def collect(target):
     pr = find(target)
     with ThreadPoolExecutor() as pool:
+        required = pool.submit(required_names, pr)
         found = dict(zip(LISTS, pool.map(lambda name: fetch(pr, name), LISTS)))
     threads = []
     for thread in found["threads"]:
@@ -177,6 +194,7 @@ def collect(target):
                               "minimized": item["isMinimized"]} for item in comments],
                 "more_comments": thread["comments"]["totalCount"] - len(thread["comments"]["nodes"]),
             })
+    checks = [describe_check(node) for node in latest(found["checks"])]
     return {
         "pr": pr, "threads": threads,
         "reviews": [{"author": author(item), "state": item["state"], "url": item["url"], "body": item["body"],
@@ -184,7 +202,9 @@ def collect(target):
                     for item in found["reviews"] if item["state"] != "PENDING" and item["body"].strip()],
         "comments": [{"author": author(item), "created": item["createdAt"], "url": item["url"],
                       "body": item["body"], "minimized": item["isMinimized"]} for item in found["comments"]],
-        "checks": [describe_check(node) for node in latest(found["checks"])],
+        "checks": checks,
+        # Another app's check can share a required name, so count only what GitHub says is the required one.
+        "not_reported": sorted(required.result() - {check["context"] for check in checks if check["required"]}),
     }
 
 
@@ -203,9 +223,11 @@ def only_open(ledger):
     }
 
 
-def quote(text):
+def quote(text, markdown=True):
     """Quote someone else's text, so it can't be mistaken for this report."""
-    text = CODE_OR_HIDDEN.sub(lambda found: found[1] or "", text).strip()  # GitHub hides HTML comments too.
+    if markdown:  # GitHub hides HTML comments, so mark where one was.
+        text = CODE_OR_HIDDEN.sub(lambda found: found[1] or "[hidden HTML comment]", text)
+    text = text.strip()
     if len(text) > BODY_LIMIT:
         text = text[:BODY_LIMIT].rstrip() + "\n[… cut here, open the link for the rest]"
     return "\n".join(f"> {line}".rstrip() for line in text.splitlines())
@@ -247,6 +269,8 @@ def render(ledger):
     counts = [(state, [check for check in ledger["checks"] if check["state"] == state])
               for state in CHECK_STATES]
     out.append("\n## Checks: " + (", ".join(f"{len(found)} {state}" for state, found in counts if found) or "none"))
+    if ledger["not_reported"]:
+        out.append("\nRequired but not reported: " + "; ".join(flat(name) for name in ledger["not_reported"]))
     for state, found in counts:
         quiet = [check for check in found if state in ("passed", "skipped")
                  and not (check["output"].strip() or check["annotations"])]
@@ -259,19 +283,20 @@ def render(ledger):
                 out.append(quote(check["output"]))
             for note in check["annotations"]:
                 out += [f"  - {place(note)} {note['level']}",
-                        quote("\n".join(filter(None, (note["title"], note["message"], note["details"]))))]
+                        quote("\n".join(filter(None, (note["title"], note["message"], note["details"]))), markdown=False)]
             if check["more_annotations"]:
-                out.append(f"  {check['more_annotations']} more annotations. To read them: gh api --paginate "
-                           f"repos/{pr['owner']}/{pr['repo']}/check-runs/{check['run_id']}/annotations")
+                out.append(f"  {check['more_annotations']} more annotations. To read them: gh api --hostname {pr['host']} "
+                           f"--paginate repos/{pr['owner']}/{pr['repo']}/check-runs/{check['check_run_id']}/annotations")
         if quiet:
             out.append(f"\n{state.capitalize()}: " + "; ".join(sorted(
                 {flat(check["name"]) + (" [required]" if check["required"] else "") for check in quiet})))
     return "\n".join(out)
 
 
-def find_blockers(ledger, expected_head, missing):
+def find_blockers(ledger, expected_head):
     """List what stands between this PR and review. Only some of it can be accepted with a reason."""
     pr, blockers = ledger["pr"], []
+    passed = {check["context"] for check in ledger["checks"] if check["required"] and check["state"] == "passed"}
 
     def block(identifier, why, url=None, can_allow=True):
         blockers.append({"id": identifier, "why": why, "url": url or pr["url"], "can_allow": can_allow})
@@ -287,9 +312,9 @@ def find_blockers(ledger, expected_head, missing):
         name = f"{'required ' if check['required'] else ''}check {check['name']}"
         if check["state"] in ("failed", "pending"):
             block(check["id"], f"{name} {check['state']} ({check['result']})", check["url"], not check["required"])
-        elif check["state"] == "skipped" and check["required"]:
+        elif check["state"] == "skipped" and check["required"] and check["context"] not in passed:
             block(check["id"], f"{name} was skipped", check["url"])
-    for name in missing:
+    for name in ledger["not_reported"]:
         block(f"not-reported: {name}", f"required check {name} has not reported on this commit")
     for thread in ledger["threads"]:
         if not thread["resolved"]:
@@ -301,7 +326,7 @@ def find_blockers(ledger, expected_head, missing):
 def ready(args):
     ledger = collect(args.pr)
     pr, reasons = ledger["pr"], dict(args.allow)
-    blockers = find_blockers(ledger, args.expected_head, unreported(pr, ledger["checks"]))
+    blockers = find_blockers(ledger, args.expected_head)
     allowed = [{**item, "reason": reasons[item["id"]]} for item in blockers
                if item["can_allow"] and item["id"] in reasons]
     left = [item for item in blockers if not (item["can_allow"] and item["id"] in reasons)]
@@ -330,7 +355,7 @@ def main(argv=None):
     command = commands.add_parser("ledger", help="print unresolved threads, reviews, comments and checks")
     command.add_argument("prs", nargs="+", metavar="pr")
     command.add_argument("--all", action="store_true", help="include resolved threads and minimized comments")
-    command.add_argument("--json", action="store_true", help="print the full data instead of Markdown")
+    command.add_argument("--json", action="store_true", help="print the full data, with hidden HTML comments, as JSON")
     command = commands.add_parser("ready", help="print what blocks the PR as JSON, and exit 0 only if nothing does")
     command.add_argument("pr")
     command.add_argument("--expected-head", required=True, metavar="SHA", help="full SHA the review work was done at")

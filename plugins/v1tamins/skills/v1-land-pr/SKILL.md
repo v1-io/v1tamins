@@ -33,12 +33,15 @@ draft, get the checks passing and the feedback answered, then mark it ready.
 3. Look for an open PR from that exact branch and repository:
 
    ```bash
-   gh pr list --repo <host/owner/repo> --head <branch> --state open \
-     --json url,headRefName,headRepository,baseRefName,isDraft
+   gh api --hostname <host> --method GET repos/<base-owner>/<repo>/pulls \
+     -f state=open -f head=<head-owner>:<branch> \
+     --jq '.[] | {url: .html_url, from: .head.repo.full_name, base: .base.ref, draft}'
    ```
 
-   Reuse a single match. Stop if the lookup fails or several match. If the user
-   wants only a draft and this PR is already out of draft, stop and say so.
+   Always give `<head-owner>`, or GitHub returns every open PR. Reuse a single
+   match whose `from` is the repository that receives the push. Stop if the lookup
+   fails or several match. If the user wants only a draft and this PR is already
+   out of draft, stop and say so.
 4. Use the existing PR's base branch, then the one the user named, then the
    default from `gh repo view <host/owner/repo> --json defaultBranchRef`. If none
    of these settles it, or the choice decides what gets released, ask. Never guess
@@ -74,8 +77,13 @@ gh pr create --repo <host/base-owner/repo> --base <base-branch> \
 ```
 
 Leave out `<head-owner>:` when the branch is in the same repository. This command
-can't open a PR from a fork that an organization owns, so use
-`gh api repos/<base-owner>/<repo>/pulls` there.
+can't open a PR from a fork that an organization owns. Use the API there:
+
+```bash
+gh api --hostname <host> repos/<base-owner>/<repo>/pulls -F draft=true \
+  -f base=<base-branch> -f head=<head-owner>:<head-branch> \
+  -f title="<title>" -F body=@<body-file> --jq .html_url
+```
 
 Read the PR back with
 `gh pr view <pr-url> --json url,baseRefName,headRefOid,isDraft,title,body` and

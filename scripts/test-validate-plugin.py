@@ -106,10 +106,11 @@ class ValidatePlugin(unittest.TestCase):
                 self.assertEqual(self.errors() == "", valid, self.errors())
 
     def test_readme_lists_every_skill(self):
-        for text in ("Try `/v1-fixture`.", ROW.replace("SKILL.md", "GONE.md"), EXPLICIT_ROW + ROW):
+        broken = ROW.replace("SKILL.md", "GONE.md")
+        for text in ("Try `/v1-fixture`.", broken, EXPLICIT_ROW + ROW, ROW + broken):
             with self.subTest(text):
                 self.write("README.md", text)
-                self.assertIn("needs one table row that links to v1-fixture", self.errors())
+                self.assertIn("needs exactly one table row for v1-fixture", self.errors())
         self.write("README.md", EXPLICIT_ROW)
         self.assertIn("marker for v1-fixture does not match", self.errors())
         (self.repo / "README.md").unlink()
@@ -119,7 +120,7 @@ class ValidatePlugin(unittest.TestCase):
         manifest = "plugins/v1tamins/.codex-plugin/plugin.json"
         places = {
             "README.md": ROW + "Then `/v1-gone`.",
-            "AGENTS.md": "Keep `v1-gone` explicit.",
+            "AGENTS.md": "Keep `v1-gone` and `/v1-io-gone` explicit.",
             manifest: json.dumps({"version": "1.0.0", "skills": "./skills/", "defaultPrompt": ["/v1-gone do it"]}),
             "plugins/v1tamins/skills/v1-fixture/references/more.md": "Hand off to `v1-gone`.",
         }
@@ -127,7 +128,8 @@ class ValidatePlugin(unittest.TestCase):
             with self.subTest(path):
                 before = (self.repo / path).read_text() if (self.repo / path).exists() else ""
                 self.write(path, text)
-                self.assertIn("v1-gone is not a distributed skill", self.errors())
+                for name in ("v1-gone", "v1-io-gone"):
+                    self.assertEqual(f"{name} is not a distributed skill" in self.errors(), name in text)
                 self.write(path, before)
                 self.assertEqual(self.errors(), "")
 

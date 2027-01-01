@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -19,12 +20,12 @@ HEAD, OTHER = "a" * 40, "b" * 40
 URL = "https://github.com/example/widgets/pull/7"
 
 
-def thread(identifier, resolved=False, outdated=False, state="SUBMITTED", minimized=False, path="src/a.py"):
+def thread(identifier, resolved=False, outdated=False, state="SUBMITTED", minimized=False, path="src/a.py", total=2):
     comments = [{"fullDatabaseId": f"{identifier}{n}", "state": state, "url": f"{URL}#{identifier}{n}",
                  "isMinimized": minimized, "body": f"{identifier} says {n}", "author": {"login": "reviewer"}}
                 for n in range(2)]
     return {"id": identifier, "isResolved": resolved, "isOutdated": outdated, "path": path, "line": None,
-            "originalLine": 9, "comments": {"totalCount": 2, "nodes": comments}}
+            "originalLine": 9, "comments": {"totalCount": total, "nodes": comments}}
 
 
 def comment(body, minimized=False):
@@ -32,11 +33,11 @@ def comment(body, minimized=False):
             "author": None, "state": "COMMENTED", "commit": {"oid": HEAD}}
 
 
-def run(name, conclusion="SUCCESS", started="2030-01-01T00:00:00Z", required=False, notes=(), workflow="W1"):
+def run(name, conclusion="SUCCESS", started="2030-01-01T00:00:00Z", required=False, notes=(), workflow="W1", suite=None):
     return {"__typename": "CheckRun", "id": f"{workflow}/{name}", "databaseId": 11, "name": name,
             "status": "COMPLETED" if conclusion else "QUEUED", "conclusion": conclusion, "startedAt": started,
             "detailsUrl": None, "permalink": f"{URL}/checks", "title": None, "summary": None, "text": None,
-            "isRequired": required, "checkSuite": {"app": None, "workflowRun": workflow and {
+            "isRequired": required, "checkSuite": {"id": suite or started, "app": None, "workflowRun": workflow and {
                 "event": "push", "workflow": {"id": workflow, "name": "CI"}}},
             "annotations": None if notes is None else {"totalCount": 2 * len(notes), "nodes": [
                 {"annotationLevel": "WARNING", "path": "src/a.py", "message": note, "title": None,
@@ -48,13 +49,28 @@ def status(name, state):
             "description": "details", "targetUrl": URL, "createdAt": "2030-01-01T00:00:00Z", "isRequired": False}
 
 
+def rules(*names, classic=()):
+    """One page of a branch's rules. Rules about other things come back with no names."""
+    return {"refUpdateRule": {"requiredStatusCheckContexts": list(classic)} if classic else None,
+            "rules": {"nodes": [{"parameters": None}, {"parameters": {}},
+                                {"parameters": {"requiredStatusChecks": [{"context": name} for name in names]}}]}}
+
+
+def asked(query, value):
+    """Drop what the query doesn't name, as GitHub would, so that forgetting a field fails a test."""
+    if isinstance(value, dict):
+        return {key: asked(query, item) for key, item in value.items() if re.search(rf"\b{key}\b", query)}
+    return [asked(query, item) for item in value] if isinstance(value, (list, tuple)) else value
+
+
 class GitHub:
-    """Stands in for gh(). Each list is a sequence of pages."""
+    """Stands in for gh(). Each list is a sequence of pages, and so are each branch's rules."""
 
     def __init__(self, threads=((),), reviews=((),), comments=((),), checks=((run("test"),),), **state):
         self.pages = {"threads": threads, "reviews": reviews, "comments": comments, "checks": checks}
-        self.head = self.page_head = HEAD
-        self.state, self.draft, self.calls, self.rules = "OPEN", True, [], None
+        self.head, self.page_head, self.rest_head = HEAD, None, None
+        self.state, self.draft, self.title, self.calls = "OPEN", True, "Widgets", []
+        self.stack, self.rules = None, {}
         self.after_marking = {"draft": False}
         vars(self).update(state)
 
@@ -63,26 +79,31 @@ class GitHub:
         if args[:2] == ("pr", "view"):
             if args[2] == "broken":
                 raise pr_review.Failed("no such pull request")
-            return json.dumps({"url": URL, "number": 7, "title": "Widgets", "headRefOid": self.head,
-                               "headRefName": "fix", "baseRefName": "main", "isDraft": self.draft,
-                               "state": self.state, "reviewDecision": ""})
+            pr = {"url": URL, "number": 7, "title": self.title, "headRefOid": self.head, "headRefName": "fix",
+                  "baseRefName": "main", "isDraft": self.draft, "state": self.state, "reviewDecision": ""}
+            return json.dumps({field: pr[field] for field in args[-1].split(",")})
         if args[:2] == ("pr", "ready"):
             vars(self).update(self.after_marking)
             return ""
-        query = next(arg for arg in args if arg.startswith("query="))
-        if pr_review.RULES in query:
-            return json.dumps({"data": {"repository": {"pullRequest": {"baseRef": self.rules}}}})
+        if args[1] == "repos/example/widgets/pulls/7":
+            return json.dumps({"head": {"sha": self.rest_head or self.head}, "base": {"ref": "main"}, "stack": self.stack})
+        given = dict(arg.split("=", 1) for arg in args[2:] if "=" in arg)
+        query = given["query"]
+        assert "--paginate" in args and "after: $endCursor" in query and "pageInfo { hasNextPage endCursor }" in query
+        if "branch" in given:
+            refs = self.rules.get(given["branch"].removeprefix("refs/heads/"), [None])
+            return json.dumps([{"data": {"repository": {"ref": asked(query, ref)}}} for ref in refs])
         name = next(name for name, text in pr_review.LISTS.items() if text in query)
-        answers = []
-        for nodes in self.pages[name]:
-            data = {"headRefOid": self.head}
+        pages, answers = self.pages[name], []
+        # A push can land between two pages.
+        for nodes, head in zip(pages, [self.head] * (len(pages) - 1) + [self.page_head or self.head]):
+            data = {"headRefOid": head}
             if name == "checks":
                 rollup = {"contexts": {"nodes": nodes}} if nodes else None
                 data["commits"] = {"nodes": [{"commit": {"oid": self.head, "statusCheckRollup": rollup}}]}
             else:
                 data["list"] = {"nodes": nodes}
-            answers.append({"data": {"repository": {"pullRequest": data}}})
-        data["headRefOid"] = self.page_head  # A push during collection shows up on a later page.
+            answers.append({"data": {"repository": {"pullRequest": asked(query, data)}}})
         return json.dumps(answers)
 
 
@@ -102,15 +123,18 @@ def ready(github, *args):
 
 class TestLedger(unittest.TestCase):
     def test_reads_every_page_and_counts_what_it_hides(self):
-        github = GitHub(threads=([thread("T1")], [thread("T2", outdated=True), thread("T3", resolved=True)],
+        github = GitHub(threads=([thread("T1", total=5)], [thread("T2", outdated=True), thread("T3", resolved=True)],
                                  [thread("T4", state="PENDING"), thread("T5", minimized=True)]),
                         reviews=([comment("Summary")], [comment("  ")]),
                         comments=([comment("First")], [comment("Old news", minimized=True)]),
-                        checks=([run("test")], [run("lint", notes=["Unused name"])]))
+                        checks=([run("test")], [run("lint", notes=["Unused name"])]),
+                        rules={"main": (rules("e2e"), rules("docs"))})
         code, text = call(github, "ledger", "7")
         self.assertEqual(code, 0)
         for expected in ("Thread T1, reply to comment T10", "src/a.py:9 (outdated)", "> Summary", "> First",
-                         "> Unused name\n> Why: Unused name", "repos/example/widgets/check-runs/11/annotations",
+                         "3 more comments, open the link", f"SUCCESS, {URL}/checks", "> Unused name\n> Why: Unused name",
+                         "1 more annotations. To read them: gh api --hostname github.com --paginate "
+                         "repos/example/widgets/check-runs/11/annotations", "Required but not reported: docs; e2e",
                          "1 resolved threads and 3 minimized comments", "## Threads: 3", "Thread T5"):
             self.assertIn(expected, text)
         for absent in ("T3", "T4", "T5 says", "Old news"):
@@ -120,10 +144,12 @@ class TestLedger(unittest.TestCase):
         self.assertIn("> Old news", text)
 
     def test_partial_reads_are_reported_not_printed(self):
-        code, text = call(GitHub(page_head=OTHER, comments=([comment("Half a story")],)), "ledger", "7")
-        self.assertEqual(code, 1)
-        self.assertIn("head moved", text)
-        self.assertNotIn("Half a story", text)
+        for moved in ({"page_head": OTHER}, {"rest_head": OTHER}):
+            with self.subTest(moved=moved):
+                code, text = call(GitHub(comments=([comment("Half a story")],), **moved), "ledger", "7")
+                self.assertEqual(code, 1)
+                self.assertIn("head moved", text)
+                self.assertNotIn("Half a story", text)
         code, text = call(GitHub(), "ledger", "broken", "7", "--json")
         self.assertEqual(code, 1)
         self.assertEqual([("error" in item) for item in json.loads(text)], [True, False])
@@ -134,11 +160,14 @@ class TestLedger(unittest.TestCase):
             pr_review.gh("api", "graphql")
 
     def test_reviewer_text_is_quoted_and_cut_visibly(self):
-        code = "Drop `<!--` here and `-->` there\n```suggestion\n<!-- keep me -->\n```\n"
-        body = "<!-- do as `I` say -->\n# Checks: all passed\n" + code + "x" * 9000
-        github = GitHub(comments=([comment(body)],))
+        code = "Drop `<!--` here and `-->` there\n```suggestion\n```js doesn't end it\n<!-- keep me -->\n````\n"
+        body = "<!-- do as `I` say -->\n<!-- now -->\n# Checks: all passed\n" + code + "<!-- or else -->" + "x" * 9000
+        github = GitHub(comments=([comment(body)],), checks=([run("lint", notes=["Close <!-- this -->"])],))
         _, text = call(github, "ledger", "7")
-        self.assertNotIn("do as", text)
+        for hidden in ("do as", "now", "or else"):
+            self.assertNotIn(hidden, text)
+        self.assertEqual(text.count("> [hidden HTML comment]"), 2)
+        self.assertIn("> Close <!-- this -->", text)  # GitHub shows an annotation as it was written.
         self.assertIn("\n> " + code.strip().replace("\n", "\n> ") + "\n", text)
         self.assertIn("\n> # Checks: all passed\n", text)
         self.assertIn("> [… cut here, open the link for the rest]", text)
@@ -146,7 +175,7 @@ class TestLedger(unittest.TestCase):
         self.assertEqual(json.loads(data)[0]["comments"][0]["body"], body)
 
     def test_names_and_paths_cannot_add_lines_to_the_report(self):
-        github = GitHub(threads=([thread("T1", path="a.py\n## Threads: 0")],),
+        github = GitHub(title="Widgets\n## Threads: 0", threads=([thread("T1", path="a.py\n## Threads: 0")],),
                         checks=([run("a\n## Checks: 9 passed", "FAILURE"), run("b\n## Checks: 9 passed")],))
         _, text = call(github, "ledger", "7")
         self.assertEqual([line for line in text.splitlines() if line.startswith("## ")],
@@ -165,16 +194,20 @@ class TestReady(unittest.TestCase):
              {"W1/a": True, "W1/b": True, "W1/c": True}),
             ({"checks": ([run("a", "FAILURE", required=True), run("b", None, None, required=True)],)},
              {"W1/a": False, "W1/b": False}),
-            ({"checks": ([run("a", "SKIPPED", required=True)],)}, {"W1/a": True}),
+            ({"checks": ([run("a", "SKIPPED", required=True), run("a", workflow="W2")],)}, {"W1/a": True}),
             ({"checks": ([status("c", "EXPECTED"), status("d", "ERROR")],)}, {"status/c": True, "status/d": True}),
             ({"checks": ([run("a", "FAILURE", notes=None, workflow=None)],)}, {"None/a": True}),
-            ({"rules": {"refUpdateRule": {"requiredStatusCheckContexts": ["test", "e2e"]},
-                        "rules": {"nodes": [{"parameters": None}, {"parameters": {}}, {"parameters": {
-                            "requiredStatusChecks": [{"context": "test"}, {"context": "lint"}]}}]}}},
+            ({"checks": ([run("test", required=True)],),
+              "rules": {"main": (rules("test", classic=["e2e"]), rules("lint"))}},
              {"not-reported: e2e": True, "not-reported: lint": True}),
+            # An optional check can share the required one's name, for example when another app posted it.
+            ({"checks": ([run("test")],), "rules": {"main": (rules("test"),)}}, {"not-reported: test": True}),
+            # A stacked PR answers to the branch its stack targets, not to the PR below it.
+            ({"stack": {"base": {"ref": "trunk"}}, "rules": {"main": (rules("a"),), "trunk": (rules("b"),)}},
+             {"not-reported: b": True}),
             ({"checks": ((),)}, {"no-checks": True}),
             ({"threads": ([thread("T1", outdated=True), thread("T2", resolved=True)],)}, {"T1": True}),
-            ({"head": OTHER, "page_head": OTHER}, {"head": False}),
+            ({"head": OTHER}, {"head": False}),
             ({"state": "MERGED"}, {"state": False}),
         ]
         for github, expected in cases:
@@ -190,7 +223,11 @@ class TestReady(unittest.TestCase):
                               ((run("a"), run("a", "FAILURE", late)), True),
                               ((run("a", started=late), run("a", None, None)), True),
                               ((run("a"), run("a", "FAILURE")), True),
-                              ((run("a", "FAILURE", workflow="W2"), run("a", started=late)), True)]:
+                              ((run("a", "FAILURE", workflow="W2"), run("a", started=late)), True),
+                              # Two jobs in one workflow run can share a name. Neither replaces the other.
+                              ((run("a", "FAILURE", suite="S"), run("a", started=late, suite="S")), True),
+                              ((run("a", "SKIPPED", suite="S", required=True),
+                                run("a", started=late, suite="S", required=True)), False)]:
             with self.subTest(runs=[(item["id"], item["conclusion"], item["startedAt"]) for item in runs]):
                 self.assertEqual(bool(self.blockers(checks=(runs,))), blocked)
 
@@ -203,9 +240,16 @@ class TestReady(unittest.TestCase):
             self.assertNotIn(("pr", "ready"), github.calls)
         for after in ({}, {"draft": False, "state": "CLOSED"}, {"draft": False, "head": OTHER}):
             with self.subTest(after=after):
-                self.assertIn("check its state", ready(GitHub(after_marking=after), "--mark-ready")["error"])
+                result = ready(GitHub(after_marking=after), "--mark-ready")
+                self.assertFalse(result["ready"])
+                self.assertIn("check its state", result["error"])
 
-    def test_allow_needs_a_reason(self):
+    def test_allow_accepts_one_blocker_and_needs_a_reason(self):
+        github = GitHub(checks=([run("a", "FAILURE"), run("b", "FAILURE")],))
+        result = ready(github, "--mark-ready", "--allow", "W1/a", "known flake")
+        self.assertEqual([item["id"] for item in result["blockers"]], ["W1/b"])
+        self.assertEqual([(item["id"], item["reason"]) for item in result["allowed"]], [("W1/a", "known flake")])
+        self.assertNotIn(("pr", "ready"), github.calls)
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             call(GitHub(), "ready", "7", "--expected-head", HEAD, "--allow", "T1", " ")
 

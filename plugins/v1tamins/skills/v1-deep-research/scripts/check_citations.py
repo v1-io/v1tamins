@@ -9,6 +9,10 @@ import re
 import sys
 from pathlib import Path
 
+# A web address on its own, or a complete Markdown link that leads somewhere.
+LINK = re.compile(r"""(?<!\]\() (?<!\]\(<) https?://\w
+    | \]\( (?!<?https?://\W) (?: <[^<>\n]*\w[^<>\n]*> | [^\s<>)]+ ) (?: \s+["'][^\n]* )? \)""", re.X)
+
 
 def find_problems(report):
     section = re.search(r"^## Bibliography[ \t]*\n(.*?)(?=^## |\Z)", report, re.M | re.S)
@@ -21,11 +25,7 @@ def find_problems(report):
     # A number in the bibliography is a label, so it doesn't count as a citation.
     body = report[: section.start()] + report[section.end() :]
     cited = {int(number) for number in re.findall(r"\[(\d+)\]", body)}
-    unlinked = {
-        number
-        for number, text in zip(numbers, pieces[2::2])
-        if not re.search(r"https?://\w|\]\([^)\s][^)\n]*\)", text)
-    }
+    unlinked = {number for number, text in zip(numbers, pieces[2::2]) if not LINK.search(text)}
     # A range hides missing entries, as in "[2-8] and others".
     groups = sorted(set(re.findall(r"\[\d+(?:\s*[-–,]\s*\d+)+\]", report)))
     checks = [

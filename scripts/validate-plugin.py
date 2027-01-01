@@ -23,10 +23,8 @@ from lint_skill import FENCE_RE, YamlParseError, lint_skill, parse_yaml  # noqa:
 
 SIDE_EFFECTS = {"browser_capture", "external_write", "git_remote", "peer_launch"}
 # v1-io is the GitHub organization, not a skill.
-SKILL_NAME = re.compile(r"(?<![\w.-])v1-(?!io\b)[a-z0-9]+(?:-[a-z0-9]+)*")
-CATALOG_ROW = re.compile(
-    r"^\| \[`/(v1-[a-z0-9-]+)`\]\(plugins/v1tamins/skills/\1/SKILL\.md\) \| (\*\*Explicit\.\*\*)?", re.M
-)
+SKILL_NAME = re.compile(r"(?<![\w.-])v1-(?!io(?![\w-]))[a-z0-9]+(?:-[a-z0-9]+)*")
+CATALOG_ROW = re.compile(r"^\| \[`/(v1-[a-z0-9-]+)`\]\((.*?)\) \| (\*\*Explicit\.\*\*)?", re.M)
 FENCED_SHELL = re.compile(r"```(?:bash|sh)\n(.*?)\n\s*```", re.S)
 MUTATION = re.compile(r"(?:^|\s)(?:gh pr (?:edit|create|comment|merge|review)|git push)\b")
 GH_API = re.compile(r"(?:^|\s)gh api\s")
@@ -158,10 +156,10 @@ def check_catalog(repo: Path, explicit: dict[str, bool]) -> list[str]:
         errors += [f"{path}: {name} is not a distributed skill" for name in sorted(unknown)]
     rows = CATALOG_ROW.findall(text["README.md"])
     for name, only_explicit in explicit.items():
-        markers = [marker for listed, marker in rows if listed == name]
-        if len(markers) != 1:
-            errors.append(f"README.md: needs one table row that links to {name}, found {len(markers)}")
-        elif bool(markers[0]) != only_explicit:
+        found = [(link, bool(marker)) for listed, link, marker in rows if listed == name]
+        if [link for link, _ in found] != [f"plugins/v1tamins/skills/{name}/SKILL.md"]:
+            errors.append(f"README.md: needs exactly one table row for {name}, linked to its SKILL.md")
+        elif found[0][1] != only_explicit:
             errors.append(f"README.md: the **Explicit.** marker for {name} does not match its metadata")
     return errors
 
