@@ -9,9 +9,10 @@ import re
 import sys
 from pathlib import Path
 
-# A web address on its own, or a complete Markdown link that leads somewhere.
+# A web address on its own, or a complete Markdown link: a destination that leads somewhere, then maybe a title.
 LINK = re.compile(r"""(?<!\]\() (?<!\]\(<) https?://\w
-    | \]\( (?!<?https?://\W) (?: <[^<>\n]*\w[^<>\n]*> | [^\s<>)]+ ) (?: \s+["'][^\n]* )? \)""", re.X)
+    | \]\( \s* (?!<?https?://\W) (?: <[^<>\n]*\w[^<>\n]*> | (?: [^\s<>()] | \([^\s()]*\) )+ )
+      (?: \s+ (?: "[^"]*" | '[^']*' | \([^()]*\) ) )? \s* \)""", re.X)
 
 
 def find_problems(report):

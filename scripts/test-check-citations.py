@@ -54,9 +54,10 @@ class CheckCitationsTests(unittest.TestCase):
         )
 
     def test_a_link_has_to_be_complete_and_lead_somewhere(self):
-        good = ["<https://example.com>", "[A](https://example.com/a_(b))", '[Notes](<../my notes.md> "Mine")']
-        bad = ["[A]()", "[A](<>)", "[A](https://)", "[A](notes.md", "[A](https://example.com/a",
-               "[A](https://example.com/a (2026)", "example.com/a"]
+        good = ["<https://example.com>", "[A](https://example.com/a_(b))", "[A]( notes.md )",
+                '[A](<../my notes.md> "Mine")', "[A](notes.md 'Draft')", "[A](notes.md (Draft))"]
+        bad = ["[A]()", "[A](<>)", "[A](https://)", "[A](notes.md", "[A](https://example.com/a", "example.com/a",
+               "[A](https://example.com/a (2026)", "[A](https://example.com/a_(b)", '[A](notes.md "Draft)']
         for entry in good + bad:
             with self.subTest(entry=entry):
                 _, lines = self.check(f"Claim [1].\n## Bibliography\n[1] {entry}\n")

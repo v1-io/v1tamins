@@ -86,9 +86,9 @@ Name a skill when you want a specific workflow. These examples use Claude Code's
 ```
 
 You can also describe the job in plain language. The runtime can pick any skill
-that isn't marked **explicit** below. Codex 0.178 and later show the model only
-the names of skills by default, so name the skill there unless its name already
-fits your request.
+that isn't marked **explicit** below. By default, Codex 0.176 and later show the
+model each skill's name without its description, so name the skill there unless
+its name already fits your request.
 
 ## How it works
 

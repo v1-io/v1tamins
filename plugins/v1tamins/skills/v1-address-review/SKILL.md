@@ -69,10 +69,10 @@ problem against the current code, apart from the suggested fix.
 - Stay within the feedback. Don't start a new review.
 
 **Failing checks.** Read the log before you change code. For GitHub Actions, run
-`gh run view --job <job-id> --repo <owner>/<repo> --log-failed`, with the number
-at the end of the check's link as the job ID. If the failure is flaky, stale or
-the infrastructure's, rerun the job once if the request allows it, then report
-what you saw. Don't guess at a fix.
+`gh run view --job <job-id> --repo <host>/<owner>/<repo> --log-failed`, with the
+number at the end of the check's link as the job ID. If the failure is flaky,
+stale or the infrastructure's, rerun the job once if the request allows it, then
+report what you saw. Don't guess at a fix.
 
 ## 3. Fix
 

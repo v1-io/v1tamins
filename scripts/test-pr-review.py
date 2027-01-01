@@ -33,20 +33,20 @@ def comment(body, minimized=False):
             "author": None, "state": "COMMENTED", "commit": {"oid": HEAD}}
 
 
-def run(name, conclusion="SUCCESS", started="2030-01-01T00:00:00Z", required=False, notes=(), workflow="W1", suite=None):
+def run(name, conclusion="SUCCESS", started="2030-01-01T00:00:00Z", required=False, notes=(), workflow="W1", number=1):
     return {"__typename": "CheckRun", "id": f"{workflow}/{name}", "databaseId": 11, "name": name,
             "status": "COMPLETED" if conclusion else "QUEUED", "conclusion": conclusion, "startedAt": started,
             "detailsUrl": None, "permalink": f"{URL}/checks", "title": None, "summary": None, "text": None,
-            "isRequired": required, "checkSuite": {"id": suite or started, "app": None, "workflowRun": workflow and {
-                "event": "push", "workflow": {"id": workflow, "name": "CI"}}},
+            "isRequired": required, "checkSuite": {"id": f"{workflow or started}/{number}", "app": None, "workflowRun":
+                workflow and {"runNumber": number, "event": "push", "workflow": {"id": workflow, "name": "CI"}}},
             "annotations": None if notes is None else {"totalCount": 2 * len(notes), "nodes": [
                 {"annotationLevel": "WARNING", "path": "src/a.py", "message": note, "title": None,
                  "rawDetails": f"Why: {note}", "location": {"start": {"line": 3}}} for note in notes]}}
 
 
-def status(name, state):
+def status(name, state, required=False):
     return {"__typename": "StatusContext", "id": f"status/{name}", "context": name, "state": state,
-            "description": "details", "targetUrl": URL, "createdAt": "2030-01-01T00:00:00Z", "isRequired": False}
+            "description": "details", "targetUrl": URL, "createdAt": "2030-01-01T00:00:00Z", "isRequired": required}
 
 
 def rules(*names, classic=()):
@@ -194,7 +194,9 @@ class TestReady(unittest.TestCase):
              {"W1/a": True, "W1/b": True, "W1/c": True}),
             ({"checks": ([run("a", "FAILURE", required=True), run("b", None, None, required=True)],)},
              {"W1/a": False, "W1/b": False}),
-            ({"checks": ([run("a", "SKIPPED", required=True), run("a", workflow="W2")],)}, {"W1/a": True}),
+            # A pass from another workflow or a commit status doesn't excuse a skipped job with the same name.
+            ({"checks": ([run("a", "SKIPPED", required=True), run("a", required=True, workflow="W2"),
+                          status("a", "SUCCESS", required=True)],)}, {"W1/a": True}),
             ({"checks": ([status("c", "EXPECTED"), status("d", "ERROR")],)}, {"status/c": True, "status/d": True}),
             ({"checks": ([run("a", "FAILURE", notes=None, workflow=None)],)}, {"None/a": True}),
             ({"checks": ([run("test", required=True)],),
@@ -218,17 +220,23 @@ class TestReady(unittest.TestCase):
 
     def test_only_a_later_run_replaces_an_earlier_one(self):
         late = "2030-01-01T00:05:00Z"
-        for runs, blocked in [((run("a", "FAILURE"), run("a", started=late)), False),
-                              ((run("a", started=late), run("a", "FAILURE")), False),
-                              ((run("a"), run("a", "FAILURE", late)), True),
-                              ((run("a", started=late), run("a", None, None)), True),
-                              ((run("a"), run("a", "FAILURE")), True),
-                              ((run("a", "FAILURE", workflow="W2"), run("a", started=late)), True),
+        for runs, blocked in [((run("a", "FAILURE"), run("a", number=2)), False),
+                              ((run("a", number=2), run("a", "FAILURE")), False),
+                              ((run("a", number=2), run("a", "FAILURE", workflow="W2")), True),
+                              # A job in the older run can start last.
+                              ((run("a", "FAILURE", late), run("a", number=2)), False),
+                              ((run("a", started=late), run("a", "FAILURE", number=2)), True),
+                              ((run("a", started=late), run("a", None, None, number=2)), True),
                               # Two jobs in one workflow run can share a name. Neither replaces the other.
-                              ((run("a", "FAILURE", suite="S"), run("a", started=late, suite="S")), True),
-                              ((run("a", "SKIPPED", suite="S", required=True),
-                                run("a", started=late, suite="S", required=True)), False)]:
-            with self.subTest(runs=[(item["id"], item["conclusion"], item["startedAt"]) for item in runs]):
+                              ((run("a", "FAILURE"), run("a", started=late)), True),
+                              ((run("a", "SKIPPED", required=True), run("a", started=late, required=True)), False),
+                              # Other apps have no run number, so the start time decides.
+                              ((run("a", "FAILURE", workflow=None), run("a", started=late, workflow=None)), False),
+                              ((run("a", workflow=None), run("a", "FAILURE", late, workflow=None)), True),
+                              ((run("a", started=late, workflow=None), run("a", None, None, workflow=None)), True),
+                              ((run("a", workflow=None), run("a", "FAILURE", workflow=None, number=2)), True)]:
+            with self.subTest(runs=[(item["id"], item["conclusion"], item["startedAt"], item["checkSuite"]["id"])
+                                    for item in runs]):
                 self.assertEqual(bool(self.blockers(checks=(runs,))), blocked)
 
     def test_marks_ready_only_when_clear_and_confirmed(self):

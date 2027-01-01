@@ -37,7 +37,7 @@ LISTS = {
         nodes { __typename
           ... on CheckRun { id databaseId name status conclusion startedAt detailsUrl permalink title summary text
             isRequired(pullRequestNumber: $number)
-            checkSuite { id app { slug } workflowRun { event workflow { id name } } }
+            checkSuite { id app { slug } workflowRun { runNumber event workflow { id name } } }
             annotations(first: 50) { totalCount
               nodes { annotationLevel path message rawDetails title location { start { line } } } } }
           ... on StatusContext { id context state description targetUrl createdAt
@@ -130,7 +130,7 @@ def describe_check(node):
         state = {"SUCCESS": "passed", "PENDING": "pending", "EXPECTED": "pending"}.get(node["state"], "failed")
         return {"id": node["id"], "name": f"{node['context']} (status)", "context": node["context"],
                 "state": state, "result": node["state"], "required": node["isRequired"],
-                "url": node["targetUrl"], "started": node["createdAt"],
+                "suite": None, "url": node["targetUrl"], "started": node["createdAt"],
                 "output": "" if state == "passed" else node["description"] or "",
                 "annotations": [], "more_annotations": 0}
     suite, notes = node["checkSuite"], node["annotations"] or {"totalCount": 0, "nodes": []}
@@ -142,7 +142,8 @@ def describe_check(node):
         "name": f"{run['workflow']['name']} / {node['name']} ({run['event']})" if run
                 else f"{node['name']} ({(suite['app'] or {'slug': 'app'})['slug']})",
         "state": state if done else "pending", "result": node["conclusion"] if done else node["status"],
-        "required": node["isRequired"], "url": node["detailsUrl"] or node["permalink"], "started": node["startedAt"],
+        "required": node["isRequired"], "suite": suite["id"], "url": node["detailsUrl"] or node["permalink"],
+        "started": node["startedAt"],
         "output": "\n\n".join(filter(None, (node["title"], node["summary"], node["text"]))),
         "annotations": [{"path": note["path"], "line": note["location"]["start"]["line"],
                          "level": note["annotationLevel"], "title": note["title"], "message": note["message"],
@@ -161,18 +162,21 @@ def latest(nodes):
         # Two workflows can share a name, so compare their IDs.
         return node["name"], (run["workflow"]["id"], run["event"]) if run else app and app["slug"]
 
-    def started(node):
+    def age(node):
+        # A job in an older workflow run can start after the newer run's job, so the run's number comes first.
+        run = node.get("checkSuite", {}).get("workflowRun")
         when = node.get("startedAt") or node.get("createdAt")
-        return when or ("" if node["status"] == "COMPLETED" else "queued")  # "queued" sorts after any date.
+        when = when or ("" if node["status"] == "COMPLETED" else "queued")  # "queued" sorts after any date.
+        return run["runNumber"] if run else 0, when
 
     def suite(node):
-        return same(node), node["__typename"] == "CheckRun" and node["checkSuite"]["id"]
+        return same(node), node.get("checkSuite", node)["id"]
 
     newest = {}
     for node in nodes:
-        newest[same(node)] = max(newest.get(same(node), ""), started(node))
+        newest[same(node)] = max(newest.get(same(node), (0, "")), age(node))
     # GitHub lists only the newest attempt in a suite, so two checks there with one name are different jobs.
-    current = {suite(node) for node in nodes if started(node) == newest[same(node)]}
+    current = {suite(node) for node in nodes if age(node) == newest[same(node)]}
     return [node for node in nodes if suite(node) in current]
 
 
@@ -296,7 +300,7 @@ def render(ledger):
 def find_blockers(ledger, expected_head):
     """List what stands between this PR and review. Only some of it can be accepted with a reason."""
     pr, blockers = ledger["pr"], []
-    passed = {check["context"] for check in ledger["checks"] if check["required"] and check["state"] == "passed"}
+    passed = {(check["suite"], check["context"]) for check in ledger["checks"] if check["state"] == "passed"}
 
     def block(identifier, why, url=None, can_allow=True):
         blockers.append({"id": identifier, "why": why, "url": url or pr["url"], "can_allow": can_allow})
@@ -312,7 +316,8 @@ def find_blockers(ledger, expected_head):
         name = f"{'required ' if check['required'] else ''}check {check['name']}"
         if check["state"] in ("failed", "pending"):
             block(check["id"], f"{name} {check['state']} ({check['result']})", check["url"], not check["required"])
-        elif check["state"] == "skipped" and check["required"] and check["context"] not in passed:
+        # A workflow can hold two jobs with one name, of which only one runs.
+        elif check["state"] == "skipped" and check["required"] and (check["suite"], check["context"]) not in passed:
             block(check["id"], f"{name} was skipped", check["url"])
     for name in ledger["not_reported"]:
         block(f"not-reported: {name}", f"required check {name} has not reported on this commit")

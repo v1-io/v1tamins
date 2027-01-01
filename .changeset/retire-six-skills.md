@@ -2,12 +2,12 @@
 "v1tamins": minor
 ---
 
-Remove 6 skills: v1-html-it, v1-prd, v1-refine, v1-review-board, v1-canon2skill and v1-menu. Rewrite v1-address-review, v1-land-pr, v1-deep-research and v1-interview-me to be much shorter.
+Remove 6 skills: v1-html-it, v1-prd, v1-refine, v1-review-board, v1-canon2skill and v1-menu. Rewrite v1-address-review, v1-deep-research and v1-interview-me to be much shorter, and update v1-land-pr, v1-phone-a-friend, v1-reviewing-data-graphics and v1-explainer-video.
 
 What to use instead:
 
 - v1-html-it: ask for the page, report or walkthrough you want. v1-taste-buds designs it and says where to publish it, and v1-reviewing-data-graphics keeps the chart checklist.
-- v1-prd: v1-interview-me writes the PRD or spec. It returns a draft and no longer posts to a tracker for you. In Codex, call it by name, because Codex 0.178 and later show the model only skill names by default.
+- v1-prd: v1-interview-me writes the PRD or spec. It returns a draft and no longer posts to a tracker for you. In Codex, call it by name, because Codex 0.176 and later show the model each skill's name without its description by default.
 - v1-refine: v1-bare-bones, or a cleanup command your host has, such as `/simplify` in Claude Code.
 - v1-review-board: v1-phone-a-friend now takes two or more reviewers.
 - v1-canon2skill: v1-skilling-it finds skill ideas in a book, article or set of notes.
