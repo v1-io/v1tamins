@@ -2,6 +2,7 @@ on:
   push:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  workflow_dispatch: # how release.yml checks the Version Packages PR
 
 jobs:
   validate:
