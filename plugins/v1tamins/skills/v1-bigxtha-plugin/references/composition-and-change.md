@@ -44,7 +44,7 @@ text search alone proves a complete dependency map.
 | Shared policy/reference | Loaders and governed workflows | Source comparison and affected stop/behavior case |
 | Schema/template | Producers, readers, validators, handoffs | Required outputs and representative consuming workflow |
 | Shared helper | All callers and argument/result assumptions | Existing deterministic tests and affected caller |
-| Trigger/posture | Metadata, menu, neighbors, host adapters | Natural task and near miss in fresh context |
+| Trigger/posture | Metadata, catalog, neighbors, host adapters | Natural task and near miss in fresh context |
 | Rename/removal | Links, invocations, catalog, manifests, examples | Consumer search, static gate, discovery |
 | Extraction/relocation | Original gate, new load condition, installed path | Preserved contract and observed loading |
 | Prose-to-code replacement | Replaced rules, callers, diagnostics, required write operations | Invalid input, recovery, safe repeat if applicable, fresh use without removed guidance |

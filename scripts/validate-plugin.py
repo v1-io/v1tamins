@@ -3,7 +3,7 @@
 
 The shipped skill linter owns frontmatter, Codex metadata, posture and Markdown
 link checks. This script runs it on every skill, then adds the rules that only
-make sense for this repository: manifests, versions, menu coverage, declared
+make sense for this repository: manifests, versions, README coverage, declared
 side effects, helper paths, skill names and public portability.
 """
 
@@ -22,7 +22,8 @@ sys.dont_write_bytecode = True
 from lint_skill import FENCE_RE, YamlParseError, lint_skill, parse_yaml  # noqa: E402
 
 SIDE_EFFECTS = {"browser_capture", "external_write", "git_remote", "peer_launch"}
-MENU_ENTRY = re.compile(r"`/(v1-[a-z0-9-]+)`(\s+\*\*\(explicit\)\*\*)?")
+SKILL_NAME = re.compile(r"(?<![\w.-])v1-[a-z0-9]+(?:-[a-z0-9]+)*")
+CATALOG_ROW = re.compile(r"^\| \[`/(v1-[a-z0-9-]+)`\]\(\S+\) \| (\*\*Explicit\.\*\*)?", re.M)
 FENCED_SHELL = re.compile(r"```(?:bash|sh)\n(.*?)\n\s*```", re.S)
 MUTATION = re.compile(r"(?:^|\s)(?:gh pr (?:edit|create|comment|merge|review)|git push)\b")
 GH_API = re.compile(r"(?:^|\s)gh api\s")
@@ -90,7 +91,7 @@ def check_manifests(repo: Path) -> list[str]:
     return errors
 
 
-def check_skill(skill: Path, bare_names: re.Pattern[str]) -> tuple[list[str], bool]:
+def check_skill(skill: Path, names: set[str], bare_names: re.Pattern[str]) -> tuple[list[str], bool]:
     """Return this skill's errors and whether it must be invoked explicitly."""
     errors = [
         f"{f['path']}:{f.get('line') or 1}: {f['message']}"
@@ -138,24 +139,27 @@ def check_skill(skill: Path, bare_names: re.Pattern[str]) -> tuple[list[str], bo
                 for match in bare_names.finditer(line):
                     if match["command"] or INVOKE_VERB.search(line):
                         errors.append(f"{where}: add the v1- prefix to {match[0]}")
+                errors += [f"{where}: {n} is not a distributed skill" for n in SKILL_NAME.findall(line) if n not in names]
     return errors, front.get("disable-model-invocation") is True
 
 
-def check_menu(skills: Path, explicit: dict[str, bool]) -> list[str]:
-    menu = skills / "v1-menu/SKILL.md"
-    if not menu.is_file():
-        return ["v1-menu: missing"]
-    listed: dict[str, bool] = {}
-    for name, marker in MENU_ENTRY.findall(menu.read_text().split("---\n", 2)[-1]):
-        listed[name] = listed.get(name, False) or bool(marker)
-    errors = [f"v1-menu: lists {name}, which is not a distributed skill" for name in listed if name not in explicit]
+def check_catalog(repo: Path, explicit: dict[str, bool]) -> list[str]:
+    """Check that the README tables, the only list of skills, match the package."""
+    text, errors = {}, []
+    for path in ("README.md", "AGENTS.md", "plugins/v1tamins/.codex-plugin/plugin.json"):
+        try:
+            text[path] = (repo / path).read_text()
+        except OSError as error:
+            return errors + [f"{path}: {error}"]
+        # v1-io is the GitHub organization.
+        unknown = set(SKILL_NAME.findall(text[path])) - set(explicit) - {"v1-io"}
+        errors += [f"{path}: {name} is not a distributed skill" for name in sorted(unknown)]
+    listed = {name: bool(marker) for name, marker in CATALOG_ROW.findall(text["README.md"])}
     for name, only_explicit in explicit.items():
-        if name == "v1-menu":
-            continue
         if name not in listed:
-            errors.append(f"v1-menu: missing entry for {name}")
+            errors.append(f"README.md: no table row for {name}")
         elif listed[name] != only_explicit:
-            errors.append(f"v1-menu: the **(explicit)** marker for {name} does not match its metadata")
+            errors.append(f"README.md: the **Explicit.** marker for {name} does not match its metadata")
     return errors
 
 
@@ -170,11 +174,11 @@ def validate(repo: Path, verbose: bool = False) -> list[str]:
     bare_names = re.compile(rf"(?<![\w/-])(?P<command>[/$])(?:{names})(?![\w/-])|`(?:{names})`")
     explicit = {}
     for skill in found:
-        problems, explicit[skill.name] = check_skill(skill, bare_names)
+        problems, explicit[skill.name] = check_skill(skill, {s.name for s in found}, bare_names)
         errors += [f"{skill.name}/{problem}" for problem in problems]
         if verbose and not problems:
             print(f"ok: {skill.name}")
-    return errors + check_menu(skills, explicit)
+    return errors + check_catalog(repo, explicit)
 
 
 def main() -> int:

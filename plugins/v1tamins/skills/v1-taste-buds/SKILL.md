@@ -23,18 +23,18 @@ Three rules outrank everything below:
 - **Build or change a visual surface:** follow steps 1 to 6.
 - **Critique without editing:** read [critique.md](references/critique.md) and
   follow it in place of steps 2 to 6.
-- **Slides, diagrams, graphics, or documents:** read
+- **Slides, diagrams, charts, graphics, documents, or a page to share:** read
   [other-media.md](references/other-media.md) after step 1. It adapts the
-  tasting, the floor, and the viewing sizes to each medium.
+  tasting, the floor, and the viewing sizes to each medium, and says how to
+  deliver a page.
 
 Hand off when another skill owns the question:
 
 - `v1-reviewing-usability` when the question is whether a user can complete a
   flow and recover from mistakes.
-- `v1-reviewing-data-graphics` when a chart or dashboard may mislead.
-- `v1-html-it` owns the job, structure, and delivery of a standalone HTML
-  artifact, and `v1-explainer-video` owns narrated animation. Supply their
-  visual decisions from this skill; they keep the overall result.
+- `v1-reviewing-data-graphics` when an existing chart or dashboard may mislead.
+- `v1-explainer-video` owns narrated animation. Supply its visual decisions
+  from this skill; it keeps the overall result.
 
 Native iOS and Android platform conventions are outside this skill. Apply the
 floor to such screens and say that platform guidance was not applied.

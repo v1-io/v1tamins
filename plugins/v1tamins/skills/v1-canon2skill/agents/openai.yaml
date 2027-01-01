@@ -1,8 +1,0 @@
-interface:
-  display_name: "Canon2skill"
-  short_description: "Find the few ideas in a source worth turning into skills"
-  default_prompt: "Use $v1-canon2skill to turn this source material into recommended agent skills."
-
-policy:
-  allow_implicit_invocation: true
-  invocation_posture: implicit

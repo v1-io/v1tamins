@@ -67,7 +67,7 @@ claude -p --plugin-dir "$PWD/plugins/v1tamins" \
   --tools 'Read,Glob,Grep,Skill' --allowedTools 'Read,Glob,Grep,Skill' \
   --permission-mode dontAsk \
   --no-session-persistence --output-format stream-json --verbose \
-  '/v1tamins:v1-menu Which skill fits reviewing a branch for merge risk? Recommend one skill and a runner-up.' < /dev/null
+  '/v1tamins:v1-bare-bones Cut this plan to an MVP: one admin invites users by email, with SSO, an audit log and a mobile app.' < /dev/null
 ```
 
 `--tools` makes only the listed tools available; `--allowedTools` approves
@@ -89,7 +89,7 @@ For Codex, use a fresh session with the verified installed plugin, or
 connectors and approval policy for the scenario.
 
 Run one scenario at a time with a bounded foreground execution tool. Use a
-120-second limit for the menu smoke check; stop and report a timeout rather
+120-second limit for this smoke check; stop and report a timeout rather
 than starting another copy. Stop only the session this check created. Do not
 launch background watchdogs or leave verification processes running.
 

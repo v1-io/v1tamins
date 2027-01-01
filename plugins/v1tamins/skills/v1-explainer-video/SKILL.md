@@ -7,7 +7,7 @@ description: Create narrated animated explainers. Use for "make an explainer vid
 
 Produce an understandable video and rebuildable source. Build understanding through visible reasoning, with a visual style suited to the subject. Default to an informed colleague who has not followed the investigation; preserve technical depth when requested.
 
-Use this workflow for narrated animation. Use `v1-pr-description` for the visual summary in a PR body and `v1-html-it` for a standalone interactive walkthrough. To record actual browser behavior, use the host's browser tools.
+Use this workflow for narrated animation. Use `v1-pr-description` for the visual summary in a PR body and `v1-taste-buds` for an interactive page. To record actual browser behavior, use the host's browser tools.
 
 When another skill supplies the context, reuse its audience, question, takeaway, example, source evidence, material caveats, and narration preferences. Resolve only missing details; pass these directly in context without requiring a separate handoff file. Verify freshness when the underlying work has changed.
 
@@ -41,7 +41,7 @@ Read [review.md](references/review.md), then run its first-viewer pass on rough 
 
 ## 5. Build, narrate, and synchronize
 
-Choose the smallest suitable available toolchain. Inspect installed capabilities before writing renderer-specific code; no renderer or speech SDK is a skill dependency. Use a renderer that draws anti-aliased vector shapes at sub-pixel positions, such as cairo, a canvas, or a mathematical animation engine, so lines stay smooth and motion does not jitter. Do not ship plain raster shape drawing that snaps to whole pixels. Moving text needs the same care: some text calls, such as cairo's `show_text`, fit each letter to the pixel grid on every frame, so letters jump unevenly under a slow camera move. Draw text as outline paths cached once at a fixed scale, and check a label's position across consecutive frames. Animate with eased movement, scale and camera changes, and transitions that carry objects between scenes, not only fades. When a configured image generator is available, generated illustrations can serve as scenery and props. Keep exact labels and data in a deterministic renderer even when using illustrative footage. Install missing tools only within the task's authorized scope, preferably in a project-local environment.
+Choose the smallest suitable available toolchain. Inspect installed capabilities before writing renderer-specific code; no renderer or speech SDK is a skill dependency. If the host makes animated videos itself, such as Claude's Motion artifacts, read its current limits on length, narration, and export first, and use it when they fit the brief. Any renderer must draw smooth, anti-aliased shapes and text at sub-pixel positions; otherwise lines look jagged and moving labels jitter. Animate with eased movement, scale and camera changes, and transitions that carry objects between scenes, not only fades. When a configured image generator is available, generated illustrations can serve as scenery and props. Keep exact labels and data in a deterministic renderer even when using illustrative footage. Install missing tools only within the task's authorized scope, preferably in a project-local environment.
 
 Write natural spoken sentences, explain unfamiliar terms when introduced, and allow viewing pauses. For an editable draft, cut secondary material before increasing speech speed. Keep displayed terms separate from spoken pronunciations where needed; choose plain-language narration and map visual cues to it rather than forcing filenames into the script.
 
@@ -49,7 +49,7 @@ Read [speech.md](references/speech.md) and resolve the provider before generatin
 
 Use one timeline based on measured audio, with stable named cues for important visual events. Bind cues to narration segments or verified word timings rather than sentence-array positions. After script changes, verify cues and retime affected visuals. Reuse unchanged audio where practical.
 
-Render a short representative scene first to catch layout, font, timing, and renderer problems. Then render the remaining scenes and assemble with the chosen export tool (FFmpeg is one option). Default to a portable 1080p MP4 with H.264 video, yuv420p, and AAC audio, plus SRT captions. Adapt dimensions and frame rate to the destination.
+Render a short representative scene first to catch layout, font, timing, and renderer problems. Follow one moving label across consecutive frames to check that it does not jitter. Then render the remaining scenes and assemble with the chosen export tool (FFmpeg is one option). Default to a portable 1080p MP4 with H.264 video, yuv420p, and AAC audio, plus SRT captions. Adapt dimensions and frame rate to the destination.
 
 ## 6. Verify and deliver
 

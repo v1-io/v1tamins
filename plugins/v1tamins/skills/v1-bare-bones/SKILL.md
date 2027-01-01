@@ -1,6 +1,6 @@
 ---
 name: v1-bare-bones
-description: Cut plans, PRDs, diffs, branches, PRs, skills, prompts, or architectures to their smallest useful scope. Triggers on "strip this plan", "MVP only", or "strip this PR".
+description: Cut plans, PRDs, diffs, branches, PRs, skills, prompts, or architectures to their smallest useful scope. Triggers on "strip this plan", "MVP only", or "deslop this PR".
 allowed-tools:
   - Bash
   - Read
@@ -11,9 +11,7 @@ allowed-tools:
 ---
 # Bare Bones
 
-Keep the smallest coherent artifact that serves the requested outcome. For a
-behavior-preserving code quality pass, deslop, or hindsight rewrite of working
-code, use `v1-refine`.
+Keep the smallest coherent artifact that serves the requested outcome.
 
 ## Set the target and scope
 
@@ -30,10 +28,11 @@ preserve, including safety, correctness, compatibility, and a way to verify the
 result. Surface only ambiguities that would change what must stay.
 
 Return a proposal by default. Apply cuts only when the user explicitly
-requests edits to local files. Preserve unrelated work. For a branch or PR,
-verify that the working tree is on the intended head before editing. If it
-isn't, propose a patch against the confirmed revision. Keep commits, pushes,
-history rewrites, PR updates, and publication outside this workflow.
+requests edits to local files, as in "deslop this branch" or "make this code
+simpler". Preserve unrelated work. For a branch or PR, verify that the working
+tree is on the intended head before editing. If it isn't, propose a patch
+against the confirmed revision. Keep commits, pushes, history rewrites, PR
+updates, and publication outside this workflow.
 
 ## Won't-First Scoping
 
@@ -68,8 +67,9 @@ tests, and public contracts. Reuse existing logic and favor direct control flow.
 Propose removing a wrapper, branch, config option, fallback, comment, or test
 only when you can show what makes it unnecessary. Look for duplicated logic or
 state, branches ruled out by validation or caller contracts, speculative
-abstractions, broad casts that hide design problems, narration that explains no
-invariant, and test setup or cases that add no proof. Preserve meaningful
+abstractions, logging, retries or settings that no caller or failure needs,
+broad casts that hide design problems, narration that explains no invariant, and
+test setup or cases that add no proof. Preserve meaningful
 coverage, public interfaces, supported inputs, error behavior, side effects,
 and real trust boundaries.
 Keep scope cuts that change behavior explicit and within what the user

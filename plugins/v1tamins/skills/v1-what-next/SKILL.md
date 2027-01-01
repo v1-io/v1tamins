@@ -22,8 +22,7 @@ now, jobs to queue behind them, and the questions only they can answer.
 trackers, start agents or contact anyone. If they pair this with an action
 ("close the ticket, then what next"), do that first, then plan from the result.
 
-For a recap of what changed, use `v1-catch-up`. To choose a skill, use
-`v1-menu`.
+For a recap of what changed, use `v1-catch-up`.
 
 ## 1. Look first
 
@@ -114,7 +113,7 @@ with the result and the next plan.
 - An answer to a "Needs you" question settles that question. It doesn't start
   the jobs.
 - The PR steps above don't need `/v1-land-pr`. If a job belongs to any other
-  skill marked `explicit_only`, such as `/v1-review-board`, give the user its
+  skill marked `explicit_only`, such as `/v1-phone-a-friend`, give the user its
   command instead of doing its work another way.
 
 **Ask on a question card whenever the whole plan can stay on screen.** Text you

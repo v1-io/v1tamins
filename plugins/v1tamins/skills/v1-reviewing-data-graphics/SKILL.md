@@ -52,9 +52,7 @@ If the display has no clear job, mark that as a finding before discussing style.
 
 ### 2. Integrity Pass
 
-Read and apply the canonical [visual evidence checklist](../v1-html-it/references/visual-evidence-checklist.md), especially its integrity, comparison, data-ink, density, labeling, interaction, and validation sections.
-
-Keep this skill focused on the data-graphics review: identify the display's job, inspect the visual surface, map checklist failures to severity, and propose redesigns tied to the viewer's decision. Do not maintain a parallel copy of the checklist here.
+Read the [visual evidence checklist](references/visual-evidence-checklist.md) and check the display against each section. Record every failure with what you can see on the display.
 
 ### 3. Classify Findings
 
@@ -92,17 +90,11 @@ Before finalizing, ask:
 - Would a table, small multiples, direct labels, or annotations make the display more truthful?
 - Did the review inspect the rendered display, not just the implementation?
 
-## Chaining
+## Hand Off
 
-- Use `v1-html-it` when the user asks to implement or package a self-contained visual artifact after the review.
-- Use `v1-reviewing-usability` when the main risk is interaction, task completion, state visibility, or recovery rather than quantitative representation.
-- Use `v1-prd` when the review reveals requirements, data contracts, states, or validation criteria that must be specified.
-
-## When Not To Use This Skill
-
-- Do not use for general UI reviews without a quantitative display; use `v1-reviewing-usability`.
-- Do not use for creating a polished HTML artifact from scratch; use `v1-html-it`.
-- Do not use for broad product strategy or market evidence.
+- Use `v1-taste-buds` to build or restyle a display, including fixes the user asks for after this review.
+- Use `v1-reviewing-usability` when there is no quantitative display, or when the main risk is interaction, task completion, state visibility, or recovery.
+- Use `v1-interview-me` when the review shows that requirements, data definitions, states, or validation rules still need deciding.
 
 ## Examples
 

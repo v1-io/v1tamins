@@ -12,7 +12,7 @@
 **Small, reusable skills for healthier AI-assisted development.**
 
 v1tamins is an open-source plugin for [Claude Code](https://claude.ai/code) and
-[Codex](https://openai.com/codex/). It packages 25 focused skills for planning,
+[Codex](https://openai.com/codex/). It packages 19 focused skills for planning,
 debugging, reviewing, shipping, research, documentation, and product work. Use
 one skill for a specific job or combine several into a repeatable workflow.
 
@@ -40,8 +40,8 @@ Each v1tamin addresses one bounded job. The skills stay small enough to choose
 deliberately and useful enough to compose.
 
 > [!TIP]
-> If you do not know which skill to use, invoke `/v1-menu` in Claude Code or
-> `$v1-menu` in Codex. It is the explicit index for the complete collection.
+> If you do not know which skill to use, describe the job in plain language or
+> look it up in the [skill tables](#skills).
 
 ## Install
 
@@ -83,7 +83,6 @@ Name a skill when you want a specific workflow. These examples use Claude Code's
 /v1-deep-review review this branch before I merge it
 /v1-figure-it-out check whether CSV exports include archived records and draft a reply
 /v1-what-next what should we work on next
-/v1-menu help me choose a skill
 ```
 
 You can also describe the job in plain language. The runtime can pick any skill
@@ -124,25 +123,22 @@ flowchart LR
 | --- | --- |
 | [`/v1-what-next`](plugins/v1tamins/skills/v1-what-next/SKILL.md) | You want a plan: what to start now, what to queue, and what needs you. |
 | [`/v1-catch-up`](plugins/v1tamins/skills/v1-catch-up/SKILL.md) | You want a short visual recap of what changed and what needs you. |
-| [`/v1-interview-me`](plugins/v1tamins/skills/v1-interview-me/SKILL.md) | An idea, ticket or feature needs questions before anyone builds it. |
+| [`/v1-interview-me`](plugins/v1tamins/skills/v1-interview-me/SKILL.md) | An idea, ticket or feature needs questions or a PRD before anyone builds it. |
 | [`/v1-bare-bones`](plugins/v1tamins/skills/v1-bare-bones/SKILL.md) | A plan, diff, skill or architecture is bigger than it needs to be. |
-| [`/v1-prd`](plugins/v1tamins/skills/v1-prd/SKILL.md) | A settled idea needs a product requirements document. |
 
 ### Build and debug
 
 | Skill | Use it when |
 | --- | --- |
 | [`/v1-debug`](plugins/v1tamins/skills/v1-debug/SKILL.md) | Something is wrong and you need a tested cause. |
-| [`/v1-taste-buds`](plugins/v1tamins/skills/v1-taste-buds/SKILL.md) | A UI, page, slide or diagram needs designing, restyling or a critique. |
-| [`/v1-refine`](plugins/v1tamins/skills/v1-refine/SKILL.md) | Working code is rougher than it should be. |
+| [`/v1-taste-buds`](plugins/v1tamins/skills/v1-taste-buds/SKILL.md) | A UI, page, report, slide or diagram needs designing, restyling or a critique. |
 
 ### Review
 
 | Skill | Use it when |
 | --- | --- |
 | [`/v1-deep-review`](plugins/v1tamins/skills/v1-deep-review/SKILL.md) | A PR or branch needs checking for merge risk and maintainability. |
-| [`/v1-review-board`](plugins/v1tamins/skills/v1-review-board/SKILL.md) | **Explicit.** Several models should review one change independently. |
-| [`/v1-phone-a-friend`](plugins/v1tamins/skills/v1-phone-a-friend/SKILL.md) | **Explicit.** You want a read-only second opinion from another model. |
+| [`/v1-phone-a-friend`](plugins/v1tamins/skills/v1-phone-a-friend/SKILL.md) | **Explicit.** You want a read-only second opinion from one or more other models. |
 | [`/v1-reviewing-usability`](plugins/v1tamins/skills/v1-reviewing-usability/SKILL.md) | A UI or flow may confuse people. |
 | [`/v1-reviewing-data-graphics`](plugins/v1tamins/skills/v1-reviewing-data-graphics/SKILL.md) | A chart, dashboard or metric may mislead people. |
 
@@ -161,24 +157,21 @@ flowchart LR
 | [`/v1-figure-it-out`](plugins/v1tamins/skills/v1-figure-it-out/SKILL.md) | An unclear request or claim needs checked facts and a ready reply. |
 | [`/v1-deep-research`](plugins/v1tamins/skills/v1-deep-research/SKILL.md) | A complex question needs many sources. |
 | [`/v1-skin-suit`](plugins/v1tamins/skills/v1-skin-suit/SKILL.md) | Writing should sound natural, from notes or an existing draft. |
-| [`/v1-html-it`](plugins/v1tamins/skills/v1-html-it/SKILL.md) | A report, prototype or walkthrough works best as one HTML page. |
 | [`/v1-explainer-video`](plugins/v1tamins/skills/v1-explainer-video/SKILL.md) | A concept, process or PR deserves a narrated animation. |
 
 ### Work on skills
 
 | Skill | Use it when |
 | --- | --- |
-| [`/v1-menu`](plugins/v1tamins/skills/v1-menu/SKILL.md) | **Explicit.** You want help choosing a skill. |
-| [`/v1-canon2skill`](plugins/v1tamins/skills/v1-canon2skill/SKILL.md) | A book, PDF, article or set of notes may contain skill ideas. |
-| [`/v1-skilling-it`](plugins/v1tamins/skills/v1-skilling-it/SKILL.md) | You are creating, editing or auditing a skill. |
+| [`/v1-skilling-it`](plugins/v1tamins/skills/v1-skilling-it/SKILL.md) | You are creating, editing or auditing a skill, or looking for skill ideas in a source. |
 | [`/v1-bigxtha-plugin`](plugins/v1tamins/skills/v1-bigxtha-plugin/SKILL.md) | You are designing or auditing a whole skill plugin. |
 
 ### Common paths
 
 | Goal | Chain |
 | --- | --- |
-| Idea to reviewed plan | `/v1-interview-me` → `/v1-bare-bones` → `/v1-prd` |
-| Bug to verified fix | `/v1-debug` → `/v1-refine` → `/v1-deep-review` |
+| Idea to lean spec | `/v1-interview-me` → `/v1-bare-bones` |
+| Bug to verified fix | `/v1-debug` → `/v1-deep-review` |
 | PR to ready for review | `/v1-deep-review` → `/v1-address-review` → `/v1-land-pr` |
 
 Start with the smallest skill that fits the job.
@@ -201,9 +194,9 @@ or `CLAUDE.md`). For example:
 - Visual design, UI, or frontend work: load `v1-taste-buds` before the first visual decision.
 ```
 
-There is no supported `agent-only` posture. Parent workflows such as
-`/v1-review-board` and `/v1-land-pr` stay explicit even when their child
-skills are available for implicit use.
+There is no supported `agent-only` posture. Workflows that launch other agents
+or deliver a PR, such as `/v1-phone-a-friend` and `/v1-land-pr`, stay explicit
+even when the skills they use are available for implicit use.
 
 Some skills can push Git changes, launch peer agents, capture screenshots, or
 update external systems. Their metadata records those side effects, but
@@ -246,8 +239,8 @@ For a new or changed skill:
    [`/v1-skilling-it`](plugins/v1tamins/skills/v1-skilling-it/SKILL.md) for one
    skill or [`/v1-bigxtha-plugin`](plugins/v1tamins/skills/v1-bigxtha-plugin/SKILL.md)
    when the change crosses skills. [AGENTS.md](AGENTS.md) holds the metadata rules.
-3. If you add, rename, remove or change the posture of a skill, update
-   [`v1-menu`](plugins/v1tamins/skills/v1-menu/SKILL.md) and the tables above.
+3. If you add, rename, remove or change the posture of a skill, update the
+   tables above.
 4. Add a changeset with `npx changeset`.
 5. Run the checks below, review the diff for private details, and open a pull
    request.
@@ -258,7 +251,7 @@ GitHub Issues are the public [issue tracker](docs/agents/issue-tracker.md).
 
 ```bash
 npm ci --no-audit --no-fund                 # once, for changesets
-scripts/validate-plugin.py --verbose        # packaging, metadata, links, menu, portability
+scripts/validate-plugin.py --verbose        # packaging, metadata, links, tables, portability
 for test in scripts/test-*.py; do python3 "$test" || break; done   # offline tests
 ```
 

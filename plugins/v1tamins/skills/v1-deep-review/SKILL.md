@@ -19,8 +19,8 @@ Review a PR, branch or change against two bars:
 **Review only by default.** Edit code only when the user asks for fixes, such as
 "review and fix" or `--fix`. Post to GitHub only when they ask, such as `--post`.
 
-Use `v1-review-board` for several independent reviewers and `v1-address-review`
-to answer comments already on a PR.
+Use `v1-phone-a-friend` for a review by other models and `v1-address-review` to
+answer comments already on a PR.
 
 ## 1. Fix the target
 

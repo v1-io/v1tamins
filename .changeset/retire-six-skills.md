@@ -1,0 +1,22 @@
+---
+"v1tamins": minor
+---
+
+Remove 6 skills: v1-html-it, v1-prd, v1-refine, v1-review-board, v1-canon2skill and v1-menu. Rewrite v1-address-review, v1-land-pr, v1-deep-research and v1-interview-me to be much shorter.
+
+What to use instead:
+
+- v1-html-it: ask for the page, report or walkthrough you want. v1-taste-buds designs it and says where to publish it, and v1-reviewing-data-graphics keeps the chart checklist.
+- v1-prd: v1-interview-me writes the PRD or spec. It returns a draft and no longer posts to a tracker for you.
+- v1-refine: v1-bare-bones, or a cleanup command your host has, such as `/simplify` in Claude Code.
+- v1-review-board: v1-phone-a-friend now takes two or more reviewers.
+- v1-canon2skill: v1-skilling-it finds skill ideas in a book, article or set of notes.
+- v1-menu: describe the job in plain language, or look it up in the README tables.
+
+What changes in use:
+
+- v1-address-review reads pull requests through one smaller script. Commit statuses and unresolved threads on outdated code now show up without asking. Emoji reactions and the special handling for one review bot's comments are gone.
+- v1-land-pr waits for your host or `gh pr checks --watch` to report instead of polling every few minutes. It still opens a draft first, never merges, and stops after three fix pushes.
+- v1-deep-research no longer has quick, standard and deep modes or source quotas. It stops when new sources stop changing the answer, reopens the source behind each claim the conclusion depends on, and accepts local files as sources.
+- v1-interview-me asks its main questions in one batch, whatever the interview is for. It offers to update a glossary or decision record only at the end, and only if the project already keeps one.
+- v1-explainer-video uses your host's own video maker when that fits the brief.

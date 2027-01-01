@@ -1,6 +1,6 @@
 ---
 name: v1-interview-me
-description: Interview to flesh out an idea, spec a feature, or align before editing, implementing, or dispatching workers. Triggers on "interview me", "help me spec this", or "align before".
+description: Interview the user to align before work, shape an idea, or write a PRD or spec. Triggers on "interview me", "align before", "help me spec this", or "write a PRD".
 allowed-tools:
   - Bash
   - Read
@@ -11,149 +11,114 @@ allowed-tools:
 ---
 # Interview Me
 
-Interview to clarify an idea or settle decisions before work starts. Ask for judgment, intent, and domain knowledge. Look up the rest.
+Settle the choices only the user can make, so the work doesn't have to be redone.
+Look up everything else.
 
-## Usage
+If they asked for a PRD, requirements or a spec, read
+[spec.md](references/spec.md) first. It says when a draft can go ahead without an
+interview.
 
-Typical invocations:
-- Claude Code: `/v1-interview-me [TICKET_ID or idea]`
-- Codex: invoke `v1-interview-me` from the skills menu or use `$v1-interview-me [TICKET_ID or idea]`
+## 1. Look first
 
-```text
-/v1-interview-me
-/v1-interview-me <TICKET_ID>
-/v1-interview-me <paste idea or feature description>
-```
+Read what the user gave you, then the code, docs, tickets and Git state that bear
+on it. If you can find the answer, don't ask. Treat what the user already said as
+settled, and reopen it only when the evidence conflicts with it.
 
-Conversational triggers include "I have an idea for X", "help me spec out Y", "flesh out this concept", "interview me before kicking off workers", and "align on everything before you edit".
+## 2. Ask in one batch
 
-## Before the interview
+Pick the 3–6 open choices most likely to cause rework, a bad tradeoff or a
+surprise. Ask fewer if fewer qualify, and none if none do. When several agents
+will work at once, check who owns which files, the order of integration and any
+shared checks, and ask only where the user has to decide.
 
-**Understand the starting point.** Read any provided context and identify what's stated vs. assumed, the domain, and the stakeholders.
+Number the questions and send them together. For each one:
 
-**Gather context first — explore, don't ask.** If a question can be answered by reading the codebase, the issue tracker, or existing docs, explore instead of asking. Only interview for what requires the user's judgment, intent, or domain knowledge.
+- **Name what would change,** in everyday words: "Where should the new column
+  appear?", not "Column placement strategy".
+- **Offer real alternatives** as A, B and C. Put your default first, mark it
+  `(Recommended)`, and say what it gains and costs. If you have no preference,
+  say so instead of making one up.
+
+Hold back a question that depends on another answer until you have that answer.
+Use a question card if it can show the whole batch, and make each question clear
+on its own, because text above a card may be hidden. Otherwise send one chat
+message. Then stop and wait.
+
+One line is enough to answer: `1A, 2B, default rest — go` picks A and B, takes
+your defaults for the rest, and approves the next step. A choice the user passes
+over without accepting the default stays open.
+
+## 3. Close every choice
+
+Each one ends as **decided**, **deferred** or **blocked** on something you name.
+Ask again only about what the answers opened or changed.
+
+- **"It depends":** ask on what, then settle each case.
+- **"I don't know":** propose an answer and why, or the quickest way to find out.
+- **Two answers clash,** or the code contradicts one: say so and ask which holds.
+- **The goal has shifted:** say the new goal and confirm it before you go on.
+
+Stop when nothing open would change the work, or when the user has had enough.
+
+## 4. Hand over what they need
+
+- **To start work:** an **Alignment Contract**, short enough to paste into a
+  worker's brief. List the settled choices, what is out of scope, when to stop
+  and come back, and the next action. If the user already said go, start that
+  action without asking again.
+- **To build from a document:** the PRD or spec from
+  [spec.md](references/spec.md).
+- **To think something through:** a short summary of what is clear, what is still
+  open, and one next step.
+
+If the scope is too big, `v1-bare-bones` finds the smallest useful version.
+
+## Bigger questions
+
+- **Is it worth building?** Look for demand, not praise: the last time the
+  problem happened, what people do about it today and what that costs them, and
+  whether anyone has paid or committed. "I would use it" isn't evidence. Finish
+  with what the evidence supports, the smallest version worth testing, and the
+  test.
+- **Is it an idea to play with?** Ask what they'd be excited to show someone this
+  week, what already comes close, and what should be different.
+- **Is something stuck,** such as a queue, or a process where everything is
+  urgent? Settle what the whole system is for, then find the one step that limits
+  it: where work piles up, and what sits idle after it. Protect that step before
+  adding capacity. Finish with what to measure next.
+
+## Keeping a record
+
+Write nothing to the repository by default. If the user wants a glossary or
+decision records kept, read [with-docs.md](references/with-docs.md) before the
+first question. If the project already keeps them and the interview settled
+something that belongs there, offer once at the end to add it.
 
 ## When another skill calls
 
-Another skill, such as `v1-explainer-video`, can run this interview for its own choices. The caller supplies the known context, the choices to resolve with a recommended answer for each, and any skip option. Skip posture classification, with-docs mode, completion, output format, and next steps. Run the [interview loop](references/interview-loop.md) on the caller's choices only, offer the skip option in every round, and stop when every caller choice is closed or the user picks the skip option. Return each choice as decided, deferred, or blocked. The caller owns the rest of the workflow.
+Another skill, such as `v1-explainer-video`, can run this interview for its own
+choices. It supplies what is already known, the choices to settle with a
+recommended answer for each, its limits on rounds and questions, and any way to
+skip. Run steps 2 and 3 on those choices only, and offer the skip option in every
+round. Return each choice as decided, deferred or blocked. The calling skill owns
+everything else.
 
-## Choose the interview posture
+## Example
 
-Classify the session before asking the first question:
-
-| Posture | Use When | Interview Bias |
-|---------|----------|----------------|
-| **Pre-flight alignment** | The task is known and the user wants to align quickly before implementation, editing, or dispatching parallel workers or subagents | One batch of consequential decisions, then an Alignment Contract ready for execution |
-| **Startup diagnostic** | Customer, revenue, fundraising, market, internal sponsor, adoption, or "worth building" language appears | Name the decision to inform, then look for real demand: the last time the problem happened, the current workaround and its cost, and any money or commitment. Compliments and "I would use it" are not evidence |
-| **Builder exploration** | Side project, learning, hackathon, open source, creative tool, or "cool thing" language appears | Delight, fastest demo, who to show, surprising combinations, next build step |
-| **Implementation spec** | The user wants a full spec, or the build still has unresolved design or requirements that need deeper discovery | Decisions, constraints, edge cases, integration, validation |
-| **Socratic operational diagnostic** | Bottleneck, queue, WIP, throughput, "everything is urgent", process failure, handoff delay, or stuck team language appears | Name the system's goal, then find the one step that limits output: where work waits and what sits idle after it. Protect that step before adding capacity |
-
-Default to **Pre-flight alignment** when the task is known and the user asks to align before starting. Use the deeper postures when the problem, goal, or design still needs discovery or the user asks for a full spec.
-
-Default to **Startup diagnostic** when the user asks whether something is worth building. Default to **Builder exploration** when the user wants to riff before committing. Switch postures mid-interview if the user's answers reveal a different job.
-
-**Builder exploration prompts:**
-- What's the version you would be excited to show someone this week?
-- What would make the first demo feel surprisingly good?
-- What's the fastest path to something usable?
-- What existing thing is closest, and what should be different?
-- What would the 10x version include if time were free?
-
-End every posture with one concrete assignment: the next thing the user or agent should do.
-
-## Run pre-flight alignment
-
-Follow [the pre-flight loop](references/interview-loop.md#pre-flight-alignment).
-Read the relevant files, project guidance, and Git state first. Ask only about
-the 3–6 open decisions most likely to cause rework, a wrong tradeoff, or a
-surprise. Treat stated requirements as settled. Use fewer when fewer qualify.
-
-Ask in one numbered batch. Give each decision a plain-English label that says
-what would change, lettered choices, a concrete `(Recommended)` default, and
-its tradeoff. Accept a single reply such as `1A, 2B, default rest — go`.
-
-Once the decisions are settled, emit a compact **Alignment Contract** with
-settled decisions, explicit non-goals, and stop boundaries. Hand it to the
-authorized implementation or dispatch workflow, which owns implementation
-edits and worker launches. The contract replaces the deeper loop's checkpoints,
-completion checks, and output formats.
-
-## Run the deeper interview loop
-
-For discovery postures, run the loop in [interview-loop.md](references/interview-loop.md): map the decision tree, open with the right first question, calibrate depth, and conduct the interview one focused round at a time. Two mechanics that define the loop:
-
-- **Every question carries a recommended answer** — the first AskUserQuestion option is your proposed answer, labeled `(Recommended)`, so the user reacts to a concrete proposal. This is the default questioning shape, not an occasional flourish.
-- **Close every decision** (decided / deferred / blocked) before moving on, and share a progressive-synthesis checkpoint every 2-3 rounds.
-
-The loop also holds uncertainty handling, the question-category tables, constructive-challenge and pivot guidance, and the specification template.
-
-## With-docs mode: make the interview compound
-
-With-docs is **opt-in** — the default interview is a pure conversation that writes nothing. Enable it only when the user asks (e.g. "keep a glossary as we go") or accepts it when offered. When interviewing inside a repo, offer it once in the opening round as a recommended-answer question — "Keep a running glossary and record hard-to-reverse decisions as we go? **(Recommended)**" — and enable writes only if they accept. Never write to the repo on mere repo-detection. Once enabled, write results as they land so the next session doesn't re-explain the same facts:
-
-**Resolved terms → the glossary, inline.** The moment a domain term is settled
-(not merely raised), add or update that one entry in the glossary. Use the path
-the user or project instructions name, otherwise an existing `GLOSSARY.md` or
-`LANGUAGE.md`. If several exist with no clear owner, ask which governs. Create
-`LANGUAGE.md` only when there is none.
-
-- Follow the file's existing format. In a new file, use a table of term,
-  one-sentence definition, and aliases to avoid.
-- Define what the term is, in the words a domain expert would use. When several
-  words compete, pick one and list the rest as aliases to avoid.
-- Skip general programming terms and names of modules or classes.
-- Match on the canonical name and leave every other entry untouched.
-
-Write as terms land, not in a batch at the end.
-
-**Hard-to-reverse decisions → an ADR, gated.** Offer to record a decision as an ADR only when it clears all three gates:
-- **Hard to reverse** — undoing it later is expensive (data shape, public contract, framework choice).
-- **Surprising without context** — a competent reader would ask "why this way?" without the rationale.
-- **A real trade-off** — a genuine alternative was given up, not a foregone choice.
-
-A session that produces zero ADRs is normal — most decisions don't clear the gate. When one does, write it to the project's ADR directory if it has one (`docs/adr/`, `docs/decisions/`, or `adr/`); if more than one exists, prefer the directory that already holds ADRs, and ask once if it's still ambiguous; if none exists, offer to create `docs/decisions/`. Record the decision, the rationale, and the alternative given up.
-
-**When a write fails** (path not writable, tool error), tell the user inline, keep interviewing, and carry the term or decision into the final synthesis so it isn't lost. A failed write never blocks the interview.
-
-## Recognize completion
-
-Stop interviewing when:
-- Core user journeys are mapped
-- Error handling and edge cases are addressed (or marked TBD appropriately)
-- Integration points and dependencies are identified
-- Success criteria and metrics are defined
-- Scope boundaries are explicit
-- All decisions in the decision tree are resolved (decided, deferred, or blocked)
-
-**Also stop when:** the user says "I think that's enough" or "this is helpful"; their answers become consistently confident; the conversation circles without new insight; or enough is captured for the user's stated purpose (even if the spec isn't "complete").
-
-## Determine output format
-
-Pick from the situation:
-
-| Condition | Format | Action |
-|-----------|--------|--------|
-| User provided a ticket or existing doc | **Update existing artifact** | Integrate findings, mark new sections with "NEW:" prefix, preserve existing structure |
-| User needs implementation-ready spec | **Standalone specification** | Use the spec template in `interview-loop.md` |
-| Idea is early-stage or exploratory | **Summary for discussion** | Synthesize key insights, list open questions, skip formal structure |
-| User asked "is this worth building" | **Diagnostic memo** | Lead with demand evidence, status quo, narrow wedge, risks, and assignment |
-| User is diagnosing a stuck operation, queue, or bottleneck | **Constraint interview notes** | Summarize system goal, suspected constraint, evidence, local-optimum traps, next measurement, and assignment |
-| User says "this is helpful" / "that's enough" | **No output needed** | The interview itself achieved the goal |
-
-## Chain to next steps
-
-Choose one next action that fits the outcome.
-
-- **Ready to implement.** Hand off to direct implementation or the authorized
-  worker workflow. When the user has already given the go-ahead, continue
-  without asking again.
-- **Scope is too broad.** Use `v1-bare-bones` to identify the smallest useful
-  first version.
-- **Next move is unclear.** Use `v1-what-next` to choose it from the current
-  evidence and constraints.
-
-## Reference files
-
-- [interview-loop.md](references/interview-loop.md) — pre-flight mechanics, multi-round discovery, and the spec template.
-- [examples.md](references/examples.md) — examples for pre-flight alignment and multi-round discovery.
+> I read the export code and #212. Three choices would change the build.
+>
+> **1. Which rows go in the file?**
+> A. The rows on screen (Recommended): matches what people see, but they must
+> clear their filters to get everything.
+> B. Every row: simpler, but a surprise for anyone who filtered first.
+>
+> **2. What happens above 50,000 rows?**
+> A. Email a link when it's ready (Recommended): nothing times out, but it needs
+> a background job.
+> B. Ask them to filter first: ships today, but blocks your largest accounts.
+>
+> **3. Who can export?**
+> A. Anyone who can see the list (Recommended): no new permission to build.
+> B. Admins only: safer if the list holds personal data.
+>
+> Reply like `1A, 2B, default rest — go`. "Go" means I build it and open a PR.

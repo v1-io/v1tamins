@@ -1,8 +1,0 @@
-interface:
-  display_name: "Refine"
-  short_description: "Simplify working code with a quality pass, slop removal, or hindsight rewrite."
-  default_prompt: "Use $v1-refine to simplify my recent code changes without changing behavior."
-
-policy:
-  allow_implicit_invocation: true
-  invocation_posture: implicit

@@ -49,15 +49,15 @@ Declare `policy.invocation_posture` in each skill's `agents/openai.yaml`:
   `SKILL.md`.
 
 Declare `policy.side_effects` for external writes, Git remote changes, peer
-launches, or browser capture. Keep orchestration entry points `v1-review-board`
+launches, or browser capture. Keep orchestration entry points `v1-phone-a-friend`
 and `v1-land-pr` explicit. Child routing does not open a parent workflow.
 There is no supported `agent-only` posture.
 
 ## Contribution workflow
 
 1. Edit the canonical skill and required bundled resources.
-2. Update `v1-menu` when a skill is added, renamed, removed, or changes posture.
-   Update the README count, catalog, and entry points when the catalog changes.
+2. Update the README count, tables, and entry points when a skill is added,
+   renamed, removed, or changes posture.
 3. Add a changeset for distributed package changes. Changesets owns version
    bumps and changelog generation; `scripts/sync-plugin-versions.sh` keeps
    `package.json` and both runtime plugin manifests in agreement.

@@ -126,8 +126,8 @@ Apply only when `plugins/v1tamins/skills/` is the selected Canonical Source
   with no per-skill settings file or second body.
 - **[v1tamins]** Verify invocation and routing behavior proportionately when
   description, posture, OpenAI metadata, or routing guidance changes.
-- **[v1tamins]** Review `v1-menu` whenever a skill is added, renamed, removed,
-  or changes invocation posture.
+- **[v1tamins]** Update the README catalog whenever a skill is added, renamed,
+  removed, or changes invocation posture.
 - **[v1tamins]** Add a Changeset for distributable changes; don't hand-edit
   package/plugin versions or `CHANGELOG.md`.
 - **[v1tamins]** Run `scripts/validate-plugin.py --verbose` and the repo's

@@ -1,6 +1,6 @@
 ---
 name: v1-skilling-it
-description: Use when creating, editing, auditing, validating, or locating an Agent Skill. Triggers on "create a skill", "audit this SKILL.md", or "where should this skill live?".
+description: Create, edit, audit, validate, or locate an Agent Skill, or find skill ideas in a source. Triggers on "create a skill", "audit this SKILL.md", or "where should this skill live?".
 ---
 # Skilling It
 
@@ -46,6 +46,10 @@ Capture concrete use cases, phrases that should and should not activate the
 skill, expected outputs, edge cases, dependencies, permissions, and success
 criteria you can check. For an existing skill, keep its name and location
 unless the user explicitly approves a migration.
+
+When the request is to find skill ideas in a book, article, course or set of
+notes, recommend only, and read [skill ideas](references/skill-ideas.md) first.
+Apply its five tests to any new skill whose value is in doubt.
 
 For reported failures, inspect available traces and the current source for
 skipped actions, unread references, conflicting rules, and premature completion

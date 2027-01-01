@@ -1,7 +1,7 @@
 interface:
   display_name: "Interview Me"
-  short_description: "Refine ideas or align quickly before work starts"
-  default_prompt: "Use $v1-interview-me to turn this rough idea into a clearer specification."
+  short_description: "Settle the open choices before work starts, or write the PRD"
+  default_prompt: "Use $v1-interview-me to ask me what you need settled before you start this."
 
 policy:
   allow_implicit_invocation: true
