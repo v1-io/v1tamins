@@ -19,9 +19,10 @@ Read the supplied artifact, its directly relevant references, and the smallest
 amount of surrounding context needed to judge the cuts. For code, honor a named
 file, function, diff, branch, or PR. Resolve a PR's actual base and head, and
 compare a branch from its merge base with the intended target branch. With no
-named target, use the current diff, including staged and unstaged changes. If
-there is no local diff, use the current branch delta when its base is known.
-Ask for the target or base if you cannot establish it safely.
+named target, use the current diff, including staged and unstaged changes. To
+deslop, or when there is no local diff, use everything the branch added since its
+base, committed or not. Ask for the target or base if you cannot establish it
+safely.
 
 Name the requested outcome in one sentence. Identify obligations the cut must
 preserve, including safety, correctness, compatibility, and a way to verify the

@@ -24,15 +24,19 @@ def find_problems(report):
     unlinked = {
         number
         for number, text in zip(numbers, pieces[2::2])
-        if not re.search(r"https?://|\]\(\S", text)
+        if not re.search(r"https?://\w|\]\([^)\s][^)\n]*\)", text)
     }
+    # A range hides missing entries, as in "[2-8] and others".
+    groups = sorted(set(re.findall(r"\[\d+(?:\s*[-–,]\s*\d+)+\]", report)))
     checks = [
         (cited - set(numbers), "is cited but has no bibliography entry"),
         (set(numbers) - cited, "is in the bibliography but never cited"),
         ({n for n in numbers if numbers.count(n) > 1}, "is the number of more than one entry"),
         (unlinked, "has no link"),
     ]
-    return [f"[{number}] {problem}" for found, problem in checks for number in sorted(found)]
+    return [f"{group} groups several sources: write each number on its own, as [2][3]" for group in groups] + [
+        f"[{number}] {problem}" for found, problem in checks for number in sorted(found)
+    ]
 
 
 def main():

@@ -36,17 +36,22 @@ class CheckCitationsTests(unittest.TestCase):
     def test_every_mismatch_is_listed(self):
         self.assertEqual(
             self.check(
-                "## Findings\nSupported [1][3][4].\n"
+                "## Findings\nSupported [1][3][4][5][6] and [7, 8].\n"
                 "## Bibliography\n[1] https://example.com/a\n[1] https://example.com/b\n"
-                "[2] https://example.com/c\n[3] A book (2026)\n"
+                "[2] https://example.com/c\n[3] A book (2026)\n[5] [Notes]()\n"
+                "[6] [Notes](notes.md\n[9-12] and others\n"
             ),
             (
                 1,
                 [
+                    "[7, 8] groups several sources: write each number on its own, as [2][3]",
+                    "[9-12] groups several sources: write each number on its own, as [2][3]",
                     "[4] is cited but has no bibliography entry",
                     "[2] is in the bibliography but never cited",
                     "[1] is the number of more than one entry",
                     "[3] has no link",
+                    "[5] has no link",
+                    "[6] has no link",
                 ],
             ),
         )

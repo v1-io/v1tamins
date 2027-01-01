@@ -106,8 +106,10 @@ class ValidatePlugin(unittest.TestCase):
                 self.assertEqual(self.errors() == "", valid, self.errors())
 
     def test_readme_lists_every_skill(self):
-        self.write("README.md", "Try `/v1-fixture`.")
-        self.assertIn("no table row for v1-fixture", self.errors())
+        for text in ("Try `/v1-fixture`.", ROW.replace("SKILL.md", "GONE.md"), EXPLICIT_ROW + ROW):
+            with self.subTest(text):
+                self.write("README.md", text)
+                self.assertIn("needs one table row that links to v1-fixture", self.errors())
         self.write("README.md", EXPLICIT_ROW)
         self.assertIn("marker for v1-fixture does not match", self.errors())
         (self.repo / "README.md").unlink()
@@ -163,7 +165,7 @@ class ValidatePlugin(unittest.TestCase):
             with self.subTest(body):
                 self.skill("v1-fixture", body)
                 self.assertIn("add the v1- prefix", self.errors())
-        self.skill("v1-fixture", "Use `v1-fixture`, tests/fixture/data or the `fixture-kit` package.")
+        self.skill("v1-fixture", "Use `v1-fixture`, tests/fixture/data, v1-io/v1tamins or the `fixture-kit` package.")
         self.assertEqual(self.errors(), "")
 
 

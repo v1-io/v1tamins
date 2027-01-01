@@ -194,9 +194,9 @@ or `CLAUDE.md`). For example:
 - Visual design, UI, or frontend work: load `v1-taste-buds` before the first visual decision.
 ```
 
-There is no supported `agent-only` posture. Workflows that launch other agents
-or deliver a PR, such as `/v1-phone-a-friend` and `/v1-land-pr`, stay explicit
-even when the skills they use are available for implicit use.
+There is no supported `agent-only` posture. `/v1-phone-a-friend`, which sends
+work to other AI tools, and `/v1-land-pr`, which delivers a PR, stay explicit even
+when the skills they use are available for implicit use.
 
 Some skills can push Git changes, launch peer agents, capture screenshots, or
 update external systems. Their metadata records those side effects, but

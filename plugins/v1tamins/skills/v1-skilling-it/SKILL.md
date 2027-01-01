@@ -11,7 +11,11 @@ the places runtimes consume them.
 
 ### 1. Classify the request
 
-Name the requested lifecycle stages: create, edit, audit, validate, package,
+To find skill ideas in a book, article, course or set of notes, read
+[skill ideas](references/skill-ideas.md), give your recommendations and stop.
+The steps below start once the user picks an idea to build.
+
+Otherwise, name the requested lifecycle stages: create, edit, audit, validate, package,
 install, publish, or an explicit mix. Record the stopping point. For an audit, stay read-only and open
 [evaluation and review](references/evaluation-and-review.md) before judging
 the skill. Identify missing requirements without inventing business rules.
@@ -47,9 +51,8 @@ skill, expected outputs, edge cases, dependencies, permissions, and success
 criteria you can check. For an existing skill, keep its name and location
 unless the user explicitly approves a migration.
 
-When the request is to find skill ideas in a book, article, course or set of
-notes, recommend only, and read [skill ideas](references/skill-ideas.md) first.
-Apply its five tests to any new skill whose value is in doubt.
+If a new skill's value is in doubt, apply the five tests in
+[skill ideas](references/skill-ideas.md).
 
 For reported failures, inspect available traces and the current source for
 skipped actions, unread references, conflicting rules, and premature completion
