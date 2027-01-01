@@ -5,124 +5,181 @@ allowed-tools:
   - Read
   - Grep
   - Glob
+  - Bash(gh pr list *)
+  - Bash(gh pr view *)
+  - Bash(gh pr checks *)
+  - Bash(gh run list *)
+  - Bash(gh run view *)
+  - Bash(gh issue list *)
+  - Bash(gh issue view *)
 ---
 # What Next
 
-Recommend the one move that matters most now, based on what is true now.
+Give the user a plan that keeps agents busy until they are back: jobs to start
+now, jobs to queue behind them, and the questions only they can answer.
 
-**This turn is read-only.** Don't edit files, update trackers, start agents or
-contact anyone. If the user pairs this with an action ("close the ticket, then
-what next"), do that action first, then recommend from the result.
+**Change nothing until they approve.** Reading is free. Don't edit files, update
+trackers, start agents or contact anyone. If they pair this with an action
+("close the ticket, then what next"), do that first, then plan from the result.
 
-Use `v1-catch-up` for a recap of what changed, `v1-menu` to choose a skill, and
-a planning skill when the user needs a plan.
+For a recap of what changed, use `v1-catch-up`. To choose a skill, use
+`v1-menu`.
 
-## 1. Find the candidates
+## 1. Look first
 
-Start with the thread: its goal, what is finished and proven, what is left, and
-decisions already settled. Leave settled decisions alone.
+Before you answer, run every read-only check that could change the plan, several
+at a time. Never offer a check you could do now. If one would take more than a
+few minutes, make it a job. Cover:
 
-Look beyond the thread only when its goal is done, nothing useful is left, or
-the user asks about the project. Find where the project keeps its work: first
-an owner the thread names, then project instructions, then open issues, PRs,
-plans or TODOs. Stop at the first relevant source, name it, and say the item is
-from outside the thread. If nothing deserves doing, say so. Never invent work.
+- **This thread:** its goal, what is proven, what is left, and what is decided.
+  Leave settled decisions alone.
+- **Other threads or sessions** you can list: running, waiting on the user, or
+  finished but never delivered.
+- **Git, PRs, CI and issues:** uncommitted work, unmerged branches, worktrees,
+  open PRs and failing checks.
+- **The project's own list of work:** the tracker, plan or TODOs its
+  instructions name, and recent scheduled runs.
 
-## 2. Check the facts that decide it
+Stay in this project unless the goal depends on another one. Leave out jobs that
+are done, running elsewhere or in someone else's hands, judging by who is
+assigned and who has been changing it. An open ticket doesn't prove there is
+still a problem, so check. If a problem keeps coming back, find out what was
+tried and why it didn't hold. Before advising a wait, check the time and whether
+the event already happened.
 
-If another person, session or scheduled run could have changed something your
-pick depends on, look at the live source: git, PR and CI state, messages, the
-installed version, or run results. Before advising a wait, check the time and
-whether the event already happened. Reuse checks from this turn and stop when
-you can choose. Name anything you couldn't check.
+## 2. Choose the work
 
-## 3. Choose
+Finish or unblock the goal first. Then prevent loss: uncommitted work,
+unrecorded decisions, an unmerged PR or an uninstalled build. Then take the most
+valuable work left in the project. Verify what nobody has checked before it is
+sent, merged or released. Once the goal is met, stop polishing it.
 
-In order:
-
-1. **Finish or unblock the goal.** If the next step sends, merges, releases or
-   closes something that nobody has verified, verifying it comes first.
-2. **Prevent loss:** uncommitted work, unrecorded decisions, or a missing last
-   step such as an unmerged PR or an uninstalled build.
-3. **The most valuable remaining work.**
-
-Before settling, ask whether one move covers several items, whether the plan
-rests on something stale, and whether the goal is already met. If it is, say
-stop. If you can't say what finished looks like, recommend scoping instead.
-
-Then make the most of everyone's time:
-
-- **Start waits early.** A quick message or run that starts a long wait goes
-  first.
-- **Pair every wait with work.** When the pick needs the user, another person or
-  an event, name the best thing an agent can do meanwhile. If there is none, say
-  so.
-- **Shrink the user's part.** If an agent can turn a review into a small
-  decision, recommend that first.
-- **Batch safe steps.** Put consecutive reversible steps, including local tests,
-  into one offer that ends at the next gate: a user decision, an unclear
-  failure, or anything external or hard to undo.
-- **Group decisions.** Number the ones that block, each with your recommended
-  answer. State defaults for the rest.
+Make each job an outcome with its own proof: "fix the import and prove it on
+last week's file", not "look at the import". Fold small steps into the job they
+serve. Fill the time the user will be away, but each job must serve the goal or
+fix something you saw. If you can't say what finished looks like, scoping is the
+first job. If nothing deserves doing, say so and stop.
 
 Fit any limit the user gives: a quick win for ten minutes, safe unattended work
 overnight, a questioned premise when they are stuck.
 
-## 4. Answer
+## 3. Answer
 
-Aim for **80–150 words**: 50–100 when only a little changed, up to 180 for
-several tracks with a draft. Write for someone who knows the project but missed
-the last few turns. Say what changes in plain words before any ID or path, and
-state each fact once.
+Follow the example at the end, and drop empty sections.
 
-```markdown
-**Next:** [one action or batch, who does it, and your recommendation]
+**Write for someone who has forgotten the thread.** Call each thing by what it
+does before any nickname, number or path. Say why a job matters unless that is
+obvious, and show a small edit word for word.
 
-**Why:** [what it unblocks or prevents, and what you checked or couldn't]
+- **Found:** what shaped the plan, whether anything else is unfinished, and what
+  you couldn't check, in two or three sentences.
+- **Now:** jobs that can all start at once, long waits first.
+- **Queue:** jobs that need an earlier result, in order.
+- **Needs you:** only what you can't find out or safely decide, such as taste,
+  money, access or a promise to someone. Put this section first when it can't
+  wait. Search before you ask the user, or plan to ask anyone else. Say what each
+  answer changes, and recommend one. Put the draft, screenshot, clip or diff
+  beside it. Plan jobs that leave them only the last step: several drafts
+  gathered on one page, or a message saved as a draft where they will send it.
+- **Bigger ideas:** one bold idea that would change the result, and one strange
+  idea that drops an assumption. Base both on something you saw, and give each a
+  first test that one job can finish. Leave them out only when something urgent
+  is broken or the user set a tight limit.
+- **Road:** the steps from here to finished, in words rather than letters, with
+  the user's own in bold.
 
-**Also on the table:** [only for a close call or parallel agent work]
-
-**Needs you:** [only if not already covered above]
-```
-
-Drop empty sections. Give one pick unless the user asks for options. Take a
-position: never open with "You decide whether". When a person needs a short
-message, include a two- or three-line draft. With three or more steps or
-parallel tracks, add a one-line progress strip: `[✓] built → [▶] review → [ ] release`.
+**Stay under 250 words,** not counting drafts, and go far shorter when one small
+job is left or little has changed. Rather than run over, cut the weakest jobs
+and say how many you left out. Keep a job's letter until it is done, so "all but
+B" still works next time.
 
 **End with an offer that stands on its own,** because these instructions may be
-gone by the next turn. When an agent can do the work, say in one sentence what
-it will do, where, and where it will stop.
+gone by the next turn. In two or three sentences, say what each word does here,
+what other people would see change, where it stops, and that you'll come back
+with the result and the next plan.
 
-- Offer a plain "go" only when exactly one move is on offer. Otherwise give each
-  its own handle, such as "go on 2" or "close".
-- Say whether closing something means a local edit or a remote update.
-- If the next step belongs to a skill marked `explicit_only`, give the user its
-  command, such as `/v1-land-pr`. Don't offer "go" for it or do its work another way.
-- Propose parallel agents only for truly independent work. Give each writer its
-  own worktree, or run them in turn. The session that starts them integrates
-  the results, runs the checks and owns every Git write.
+- **"Go"** runs the jobs with your recommended answers, up to something the user
+  can review, such as an open PR or a finished draft. Any plain yes to the offer
+  means "go". It updates a tracker only if the offer says so.
+- **"Ship"** also merges, releases and installs what passes. Offer it only where
+  the project lets agents do that. Merge only when every check on the final
+  commit has passed, required approvals are in and no review comment is open. If
+  there are no checks, run the project's tests or the job's own proof first.
+- **Neither word covers** messaging people, spending, deleting data, changing
+  access or anything else hard to undo beyond what "ship" lists, even if you
+  recommended it. Ask for each by name, with the draft or exact effect.
+- The user can pick jobs, add ideas or move the stop: "go on A", "go + D", "go,
+  up to the PR". Bigger ideas run only when the user names them, so "all but B"
+  leaves them out.
+- An answer to a "Needs you" question settles that question. It doesn't start
+  the jobs.
+- The PR steps above don't need `/v1-land-pr`. If a job belongs to any other
+  skill marked `explicit_only`, such as `/v1-review-board`, give the user its
+  command instead of doing its work another way.
 
-On "go", do exactly the latest offer and stop at its gate. If you can't recover
-that offer, restate it first. If a step fails, keep finished work, stop what
-depends on it, and say what is done, failed and not started.
+**Add a question card only if the whole plan stays on screen.** Text you write
+before a card may reach the user as a one-line summary. So first show the plan
+and the offer with a tool that displays a message in full. If the question tool
+returns at once, ask first and then write them as your reply. If you can do
+neither, skip the card.
+
+On the card, ask how far to go, then the "Needs you" questions that fit, with
+your recommendation first and options that make sense on their own. If the card
+is skipped, dismissed or times out, start nothing, even if the tool says to
+proceed. The written offer still stands.
+
+## 4. Do the work
+
+Do exactly the plan they approved, after rechecking anything that may have
+changed since. If you can't recover it, restate it first.
+
+- Start the "Now" jobs together if your runtime has subagents, each writer in
+  its own worktree. Otherwise take them in turn. The session that starts them
+  integrates the results, runs the checks and owns every Git write.
+- Start each queued job when its input is ready, without asking again.
+- Park a job that needs an answer, carry on with the rest, and ask everything
+  together at the end.
+- If a job fails, keep finished work and stop only what depends on it.
+
+When the work ends, use this skill again: say what is done, failed and not
+started, then give the next plan. Start none of it until they approve.
 
 ## Handing off to a fresh session
 
-When the next move belongs in a session with no history, read
+When a job belongs in a session with no history, read
 [cold-handoff.md](references/cold-handoff.md) before drafting. That covers a new
-area after the goal is done, a context reset, overnight or unattended work, and
-any request for a brief.
+area after the goal is done, a context reset, work that must outlive this
+session, and any request for a brief.
 
 ## Example
 
-A client email is due today and its numbers haven't been reviewed since a
-formula change:
+```markdown
+**Found:** the import fix passes its tests, but nobody has tried it on a real
+file. Another thread finished the new settings page yesterday and never opened a
+PR. No other PRs are open. I couldn't see the staging logs.
 
-> **Next:** Let me check both pricing sheets before you send the email.
->
-> **Why:** It's due at 5pm, and nobody has reviewed the numbers since
-> yesterday's formula change. A wrong price would reach the client.
->
-> Say "go" and I'll recalculate both sheets read-only and list any differences.
-> I won't touch the draft or send anything.
+**Now, at the same time**
+- **A.** Prove the import fix on last week's failed file and correct what it
+  still gets wrong. Until then, customers can't upload (#212).
+- **B.** Review the new settings page, fix what fails and open its PR.
+
+**Queue**
+- **C.** After A: draft the note telling customers to retry their import.
+
+**Needs you**
+1. When one row in a file is bad, should the import skip it or stop? I'd skip it
+   and list it at the end. Last week one bad row blocked 2,000 good ones.
+
+**Bigger ideas**
+- **D. Bold:** show a preview before any import saves. First test: a mock-up
+  from last week's file.
+- **E. Strange:** no file at all, people paste a table. First test: paste three
+  real files and count the errors.
+
+**Road:** import proven → settings page reviewed → both released → **you send
+the note**
+
+Say "go" and I'll do A to C, skipping bad rows, then bring you the PRs, the note
+and the next plan. "Ship" also merges and releases both once their checks pass.
+You send the note either way.
+```

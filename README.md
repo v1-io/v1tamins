@@ -122,7 +122,7 @@ flowchart LR
 
 | Skill | Use it when |
 | --- | --- |
-| [`/v1-what-next`](plugins/v1tamins/skills/v1-what-next/SKILL.md) | You need the one move that matters most now. |
+| [`/v1-what-next`](plugins/v1tamins/skills/v1-what-next/SKILL.md) | You want a plan: what to start now, what to queue, and what needs you. |
 | [`/v1-catch-up`](plugins/v1tamins/skills/v1-catch-up/SKILL.md) | You want a short visual recap of what changed and what needs you. |
 | [`/v1-interview-me`](plugins/v1tamins/skills/v1-interview-me/SKILL.md) | An idea, ticket or feature needs questions before anyone builds it. |
 | [`/v1-bare-bones`](plugins/v1tamins/skills/v1-bare-bones/SKILL.md) | A plan, diff, skill or architecture is bigger than it needs to be. |

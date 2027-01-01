@@ -1,6 +1,6 @@
 interface:
   display_name: "What Next"
-  short_description: "Check what is true now and recommend the one move that matters most."
+  short_description: "Plan what to start now, what to queue, and what needs you."
   default_prompt: "Use $v1-what-next to tell me what we should work on next."
 
 policy:
@@ -9,3 +9,5 @@ policy:
   side_effects:
     - peer_launch
     - external_write
+    - git_remote
+    - browser_capture
