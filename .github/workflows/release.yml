@@ -16,8 +16,9 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      statuses: write
     outputs:
-      pr: ${{ steps.changesets.outputs.pullRequestNumber }}
+      commit: ${{ steps.pr.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,19 +36,42 @@ jobs:
           title: "chore: version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # GitHub makes checks wait for approval on a PR that a workflow opened with
-  # GITHUB_TOKEN. A dispatched run starts at once and reports on the same commit.
-  # Its own job keeps `actions: write` away from the npm packages installed above.
-  check:
-    needs: release
-    if: needs.release.outputs.pr
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    permissions:
-      actions: write
-    steps:
-      - name: Check the Version Packages PR
-        run: gh workflow run validate.yml --ref changeset-release/main
+      - name: Mark the PR's check as running
+        id: pr
+        if: steps.changesets.outputs.pullRequestNumber
+        run: |
+          commit="$(git ls-remote origin refs/heads/changeset-release/main | cut -f1)"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$commit" -f context=validate -f state=pending
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
+
+  # GitHub makes checks wait for approval on a PR that a workflow opened with
+  # GITHUB_TOKEN. So this run checks the PR's commit itself, then posts the
+  # result there as a commit status, which needs no approval.
+  validate:
+    needs: release
+    if: needs.release.outputs.commit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/validate.yml
+    with:
+      ref: ${{ needs.release.outputs.commit }}
+    secrets: inherit
+
+  report:
+    needs: [release, validate]
+    if: always() && needs.release.outputs.commit
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      statuses: write
+    steps:
+      - name: Show the result on the PR
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" -f context=validate \
+            -f state="$STATE" -f target_url="$RUN_URL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT: ${{ needs.release.outputs.commit }}
+          STATE: ${{ needs.validate.result == 'success' && 'success' || 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
