@@ -1,6 +1,6 @@
 interface:
   display_name: "Phone a Friend"
-  short_description: "Get one read-only second opinion from another model, then check it."
+  short_description: "Get a read-only opinion from one or more models, then check it."
   default_prompt: "Use $v1-phone-a-friend to get a second opinion on this from a different model."
 
 policy:

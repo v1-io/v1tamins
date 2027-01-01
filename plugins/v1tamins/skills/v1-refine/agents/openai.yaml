@@ -1,7 +1,7 @@
 interface:
   display_name: "Refine"
-  short_description: "Simplify working code with a quality pass, slop removal, or hindsight rewrite."
-  default_prompt: "Use $v1-refine to simplify my recent code changes without changing behavior."
+  short_description: "Turn work patched over several rounds into a clean second draft."
+  default_prompt: "Use $v1-refine to clean up this branch before I open the PR."
 
 policy:
   allow_implicit_invocation: true

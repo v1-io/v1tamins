@@ -31,6 +31,10 @@ READS = {
 }
 
 
+ROW = "| [`/v1-fixture`](plugins/v1tamins/skills/v1-fixture/SKILL.md) | You want things done. |\n"
+EXPLICIT_ROW = ROW.replace("| You", "| **Explicit.** You")
+
+
 class ValidatePlugin(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -43,7 +47,8 @@ class ValidatePlugin(unittest.TestCase):
             {"plugins": [{"name": "v1tamins", "source": {"path": "./plugins/v1tamins"}}]}))
         self.write(".claude-plugin/marketplace.json", json.dumps(
             {"plugins": [{"name": "v1tamins", "source": "./plugins/v1tamins"}]}))
-        self.skill("v1-menu", "- `/v1-fixture` does things.")
+        self.write("README.md", ROW)
+        self.write("AGENTS.md", "Install from v1-io/v1tamins. Name skills `v1-<name>`.")
         self.skill("v1-fixture", "Do things.")
 
     def write(self, path, text):
@@ -84,7 +89,7 @@ class ValidatePlugin(unittest.TestCase):
         self.skill("v1-fixture", "Never run gh pr edit from this skill.")
         self.assertEqual(self.errors(), "")
 
-    def test_posture_side_effects_and_menu(self):
+    def test_posture_and_side_effects(self):
         cases = [
             ("explicit_only", False, True, ["peer_launch"], True),
             ("explicit_only", True, True, ["peer_launch"], False),
@@ -96,16 +101,37 @@ class ValidatePlugin(unittest.TestCase):
         ]
         for posture, implicit, disabled, effects, valid in cases:
             with self.subTest(posture=posture, implicit=implicit, disabled=disabled, effects=effects):
-                self.skill("v1-menu", "- `/v1-fixture`" + (" **(explicit)**" if disabled else ""))
+                self.write("README.md", EXPLICIT_ROW if disabled else ROW)
                 self.skill("v1-fixture", "Do things.", posture, implicit, disabled, effects)
                 self.assertEqual(self.errors() == "", valid, self.errors())
 
-    def test_menu_matches_catalog(self):
-        self.skill("v1-menu", "- `/v1-gone` left.")
-        self.assertIn("missing entry for v1-fixture", self.errors())
-        self.assertIn("lists v1-gone", self.errors())
-        self.skill("v1-menu", "- `/v1-fixture` **(explicit)**")
+    def test_readme_lists_every_skill(self):
+        broken = ROW.replace("SKILL.md", "GONE.md")
+        for text in ("Try `/v1-fixture`.", broken, EXPLICIT_ROW + ROW, ROW + broken):
+            with self.subTest(text):
+                self.write("README.md", text)
+                self.assertIn("needs exactly one table row for v1-fixture", self.errors())
+        self.write("README.md", EXPLICIT_ROW)
         self.assertIn("marker for v1-fixture does not match", self.errors())
+        (self.repo / "README.md").unlink()
+        self.assertIn("README.md", self.errors())
+
+    def test_names_of_skills_that_do_not_exist(self):
+        manifest = "plugins/v1tamins/.codex-plugin/plugin.json"
+        places = {
+            "README.md": ROW + "Then `/v1-gone`.",
+            "AGENTS.md": "Keep `v1-gone` and `/v1-io-gone` explicit.",
+            manifest: json.dumps({"version": "1.0.0", "skills": "./skills/", "defaultPrompt": ["/v1-gone do it"]}),
+            "plugins/v1tamins/skills/v1-fixture/references/more.md": "Hand off to `v1-gone`.",
+        }
+        for path, text in places.items():
+            with self.subTest(path):
+                before = (self.repo / path).read_text() if (self.repo / path).exists() else ""
+                self.write(path, text)
+                for name in ("v1-gone", "v1-io-gone"):
+                    self.assertEqual(f"{name} is not a distributed skill" in self.errors(), name in text)
+                self.write(path, before)
+                self.assertEqual(self.errors(), "")
 
     def test_missing_or_broken_metadata(self):
         root = "plugins/v1tamins/skills/v1-fixture"
@@ -117,7 +143,6 @@ class ValidatePlugin(unittest.TestCase):
         self.assertIn("v1-fixture/", self.errors())
 
     def test_bundled_files(self):
-        self.write("README.md", "Maintainer guide.")
         broken = [
             "Run `scripts/missing.py`.",
             '```bash\npython3 "$SKILL_DIR/scripts/missing.py"\n```',
@@ -142,7 +167,7 @@ class ValidatePlugin(unittest.TestCase):
             with self.subTest(body):
                 self.skill("v1-fixture", body)
                 self.assertIn("add the v1- prefix", self.errors())
-        self.skill("v1-fixture", "Use `v1-fixture`, tests/fixture/data or the `fixture-kit` package.")
+        self.skill("v1-fixture", "Use `v1-fixture`, tests/fixture/data, v1-io/v1tamins or the `fixture-kit` package.")
         self.assertEqual(self.errors(), "")
 
 

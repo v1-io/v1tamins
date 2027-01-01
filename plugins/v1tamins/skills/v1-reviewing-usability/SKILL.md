@@ -141,7 +141,7 @@ Before finalizing, ask:
 
 - Use `v1-reviewing-data-graphics` for charts, quantitative dashboards, and metric displays.
 - Use `v1-debug` when the confusing interaction has already produced a production failure, support incident, or reproducible bug.
-- Use `v1-prd` after the review reveals requirements, states, or edge cases that must be specified.
+- Use `v1-interview-me` after the review reveals requirements, states, or edge cases that must be specified.
 
 ## When Not To Use This Skill
 

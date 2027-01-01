@@ -1,21 +1,11 @@
 # Visual Evidence Checklist
 
-Use this reference when an HTML artifact contains charts, dashboards, quantitative displays, metric tables, or visual evidence.
-
-## Table Of Contents
-
-- [First Viewport](#first-viewport)
-- [Integrity](#integrity)
-- [Comparison](#comparison)
-- [Data-Ink And Apparatus](#data-ink-and-apparatus)
-- [Density And Small Multiples](#density-and-small-multiples)
-- [Labels, Legends, And Text](#labels-legends-and-text)
-- [Interaction](#interaction)
-- [Validation](#validation)
+Use this when you review or build a chart, dashboard, metric table, or any other
+display of quantities, in any medium.
 
 ## First Viewport
 
-Make the first viewport answer the artifact's job.
+Make the first view answer the display's job.
 
 - Put the main claim, current filter/window, and primary comparison above the fold.
 - Show the actual data view early, not a decorative hero or explanatory preamble.
@@ -82,15 +72,15 @@ Interaction should tighten inspection, not decorate the page.
 - Keep hover-only information available through labels, tables, or keyboard-accessible controls when it is essential.
 - Provide reset controls when filters, toggles, or sliders can materially change the conclusion.
 - Avoid animation that changes scale, order, or framing in ways that obscure comparison.
-- If users can export or copy the artifact, include the active filters and source notes in the exported text.
+- If users can export or copy the display, include the active filters and source notes in the exported text.
 
 ## Validation
 
-Before finishing a chart-heavy HTML artifact:
+Before you finish a display you built:
 
-- Inspect the rendered page at desktop and mobile sizes.
+- Inspect the rendered result at every size it ships at.
 - Check that labels do not overlap at the smallest supported width.
 - Verify that colors remain distinguishable without relying on hue alone.
 - Compare the rendered numbers against the source data or command output.
 - Ask what a rushed viewer would conclude, then verify that conclusion is supported by the data.
-- State any missing data, inaccessible source, or unverified assumption in the artifact.
+- State any missing data, inaccessible source, or unverified assumption beside the data.

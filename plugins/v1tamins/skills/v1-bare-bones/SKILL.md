@@ -11,9 +11,8 @@ allowed-tools:
 ---
 # Bare Bones
 
-Keep the smallest coherent artifact that serves the requested outcome. For a
-behavior-preserving code quality pass, deslop, or hindsight rewrite of working
-code, use `v1-refine`.
+Keep the smallest coherent artifact that serves the requested outcome. To clean up
+work without cutting what it does, use `v1-refine`.
 
 ## Set the target and scope
 

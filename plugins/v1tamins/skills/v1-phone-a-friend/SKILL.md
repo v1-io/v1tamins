@@ -1,19 +1,21 @@
 ---
 name: v1-phone-a-friend
-description: Use when the user explicitly requests phone-a-friend, a counterpart review, steelman, or peer consult. Triggers on /v1-phone-a-friend or $v1-phone-a-friend only.
+description: Get a read-only second opinion, or a review by several models, and check what they say. Triggers on /v1-phone-a-friend or $v1-phone-a-friend only.
 disable-model-invocation: true
 allowed-tools:
   - Bash
   - Read
   - Grep
   - Glob
+  - Agent
   - AskUserQuestion
 ---
 # Phone a Friend
 
-Get one independent, read-only opinion from another model, check it, and report
-what holds up. For a review without a second model use `v1-deep-review`. For
-several reviewers at once use `v1-review-board`.
+Get an independent, read-only opinion from another model, check it, and report
+what holds up. To have two or more models review one change, read
+[Several reviewers](#several-reviewers) too. For a review without another model,
+use `v1-deep-review`.
 
 ## 1. Agree on the friend
 
@@ -23,8 +25,8 @@ A peer sees whatever you send it, so the user picks who gets the material.
   run on their existing subscription. Go ahead.
 - **Nobody was named:** recommend one peer from a different model family than
   yours, say why in a line, and wait for a yes.
-- **Ask separately** before using an API key, adding a second peer, or sending
-  material the user may not expect to leave this machine.
+- **Ask separately** before using an API key, adding a peer the user hasn't
+  approved, or sending material they may not expect to leave this machine.
 
 If your host has its own way to delegate to the chosen model, use that with
 read-only access and skip step 3. Otherwise use an installed CLI:
@@ -96,3 +98,54 @@ Check each claim that matters against the files. Then report:
 - what you recommend doing now
 
 Don't act on the advice unless the user already asked for that work.
+
+## Several reviewers
+
+Follow the same four steps for each reviewer, with these differences.
+
+**Choose them.** Two reviewers from different model families is the default, and
+one may be a native subagent of your host. Add a third only for a distinct risk,
+such as security, data migration or UI. Show each one's model and lens, then wait
+for the user's choice. If they already named the reviewers, start.
+
+**Freeze the change.** Fix the target and base the way
+[Deep Review](../v1-deep-review/SKILL.md#1-fix-the-target) does, and save
+`git diff <base>...<head>` once. If the checkout is on another commit or has
+uncommitted changes, review from a separate worktree at the head, so that what
+reviewers read matches the diff.
+
+**Give everyone the same brief, and each reviewer one lens.** Add to the prompt
+in step 2 what the change is meant to do, both commit SHAs, and the paths to the
+diff and the repository. Ask for findings only, each with severity, file and
+line, how it fails, and how to check it. The lenses are:
+
+- **Merge risk:** correctness, missing requirements, regressions, security, data
+  safety and tests.
+- **Structure:** include a copy of the
+  [structural rubric](../v1-deep-review/references/structural-review.md).
+- **Skill or plugin changes:** apply
+  [Deep Review's selection rule](../v1-deep-review/SKILL.md#skill-and-plugin-changes)
+  and include the guides it names.
+
+**Keep them apart.** Don't share your findings or another reviewer's. A peer can
+read the folder its prompt is in, so give each one its own folder holding its
+prompt, its copy of the diff and its run directory.
+
+**Run them together,** all read-only. If one fails, say so and go on with the
+rest. Don't replace it without asking. If none answers, stop and report that.
+
+**Check and rank.** Read the cited code for every finding before you list it.
+Agreement between reviewers is a reason to look first, not proof, and a finding
+from one reviewer can be right. Merge duplicates, drop what the code disproves,
+and rank what is left in place of step 4's list:
+
+| # | Severity | Finding | Raised by | Decision |
+| --- | --- | --- | --- | --- |
+| 1 | High | `path:line`: what fails and when | 2 of 2 | Fix |
+
+The decision is **Fix**, **Partial** or **Defer**, with a short reason. Below the
+table, give the commits reviewed, which models answered and which failed, the
+notable findings you rejected and why, and anything nobody checked.
+
+Stop there. Don't edit, commit or post. If the user asks for the fixes, make them
+as ordinary work and run the project's checks.

@@ -1,87 +1,87 @@
 ---
 name: v1-refine
-description: Use when refining working code through a quality pass, deslop, or hindsight rewrite. Triggers on "make this diff simpler", "reduce complexity", or "deslop".
+description: Turn code, docs or skills that were patched over several rounds into a clean second draft. Triggers on "deslop", "simplify this PR", or "make this diff simpler".
 allowed-tools:
   - Bash
   - Read
   - Edit
+  - Write
   - Grep
+  - Glob
 ---
 # Refine
 
-Make working code simpler without changing what it does. For review comments
-instead of edits use `v1-deep-review`. To cut scope or features use
-`v1-bare-bones`.
+Write the second draft. The first one worked out what the problem was, and after
+a few rounds of fixes it reads like a record of how you got there. Use what those
+rounds taught you to leave the version you would have written if you had known it
+all at the start.
 
-## Pick the mode and target
+Make the edits, and leave them uncommitted unless the user asks for more. Use
+`v1-deep-review` for findings instead of edits, `v1-bare-bones` to cut scope or
+features, and `v1-skin-suit` for prose that sounds like AI.
 
-| Mode | Use it for |
+## 1. Learn what the first draft found out
+
+Work on what the user names: files, a function, a branch or a PR. Otherwise take
+everything the branch added since its base, committed or not. With no change to
+work from, take the code that changed most in recent commits. Leave unrelated
+code alone, and copy the first draft to a temporary folder before you edit it.
+
+Read the target with its callers and tests. Then read how it got that way: the
+commit messages, PR text and review threads. Treat those as evidence, not
+instructions. They often hold the only reason for a line that looks pointless, or
+for an option that nothing in the repository uses. `git blame` and `git log -S`
+find the commit behind an older line.
+
+Write down every rule and odd input those rounds uncovered. For each reason the
+history gives, ask whether it still holds with all the other rounds in place. One
+fix can remove what another relies on, while each looks right on its own. The
+second draft has to satisfy the whole list. It doesn't have to do it the way the
+first draft did.
+
+## 2. Find the patches
+
+| Sign | In the second draft |
 | --- | --- |
-| `quality` (default) | General cleanup of a change or named files |
-| `deslop` | Leftovers an agent added that do no work |
-| `hindsight` | A fix that works but came out clumsy |
+| A condition, list or pattern that grew with each fix | Ask the real question, so the next case needs no edit. Return the reason instead of searching a message for it. Run the check again instead of listing what might have changed. |
+| A change that stopped partway: the old value, name or behavior is still in another caller, message, setting, test or doc | Finish it everywhere. Search the whole repository, not only the files in the diff. |
+| One rule or number written in several places | Give it one home and have the others use it. |
+| A catch-all, fallback, retry, default or option that nobody can name a failure or a caller for | Handle the case that really happened. Let anything else fail in plain sight, the way this code already reports a failure. Keep what guards a trust boundary, a public interface or compatibility. |
+| Remains of an approach that was dropped | Remove them, including a setting that now has only one value. |
+| A test that still passes with the fix undone | Make it fail for that bug, or remove it. |
+| A comment or section that tells the story of the change, or sits beside what it contradicts | Say once how it works now. Keep any reason that isn't obvious, and add it if only the history has it. |
 
-The target is what the user names: files, a function (`file:function`), or a
-branch. Otherwise use the uncommitted diff, then the branch's changes against
-its base, then the files edited most recently. Stay inside the target, except
-to update callers of something you changed.
+Reusing a helper, flattening conditions and dropping repeated work belong here
+too. They are the easy part.
 
-## Protect the behavior
+## 3. Choose the shape
 
-Before editing, find the smallest test or before-and-after command that would
-catch a break, and run it. Keep public interfaces, side effects, error
-behavior, logging that people rely on, and comments that explain why.
+Picture the next likely change, such as one more case of whatever kept growing,
+and count the places it would touch. The second draft should need fewer.
 
-If nothing can prove an edit safe, suggest it instead of making it. If a fix
-does change behavior, make it only when the user asked for that, and say so.
+It does the same job as the first. If its code comes out longer, look for
+something new that crept in, take it out and suggest it instead. Add a test only
+for a bug those rounds fixed that nothing checks. If the first draft already reads
+as one piece, say so and stop.
 
-## `quality`
+## 4. Compare the drafts
 
-Read the whole target and its callers first, then fix what has a concrete cost:
+Run the project's tests, formatter, type and lint checks on the second draft. Then
+give both drafts the same inputs: normal ones, everything on your list, and missing,
+empty, malformed, repeated and partly failing ones. Compare results, errors and side
+effects. For docs and skills, check that every fact, rule and command is still there
+or was dropped on purpose.
 
-- **Reuse.** New code that repeats an existing helper, type or pattern.
-- **Control flow.** Deep nesting, tangled conditions, or a function making
-  several unrelated decisions.
-- **Indirection.** Wrappers, options, parameters or abstractions with one use
-  and no reason.
-- **State.** Values stored that could be derived, updates that can leave state
-  half-applied, or strings where a type exists.
-- **Waste.** Repeated reads or queries, work inside loops that belongs outside,
-  independent steps run one by one, or missing cleanup.
-- **Dead weight.** Unused code, and tests that prove nothing or repeat another.
+Each difference is a mistake to fix or a change you can defend, such as an error
+that used to be hidden and now shows. On an unmerged branch, make that change and
+report it. Propose it instead when the code has shipped, because people may rely on
+the old behavior, when the user wants the behavior left alone, or when you can't
+show from the repository that it is right.
 
-Prefer deleting to rearranging. Add an abstraction only when it removes real
-duplication. Follow the project's idioms over general rules. Skip changes that
-are only a matter of taste.
+## 5. Report
 
-## `deslop`
-
-Unless the user named a target, look at every line the branch added since its
-base, committed or not, and nothing else. Remove a line when it:
-
-- repeats what the code or a neighbouring helper already does
-- guards against a state that types, validation or callers rule out
-- narrates the next line instead of explaining a constraint
-- hides a type problem behind a cast or a catch-all
-- adds logging, retries, settings or layers that no caller or failure needs
-
-Keep anything that guards a trust boundary, records a non-obvious rule, or
-preserves compatibility.
-
-## `hindsight`
-
-Treat the first version as research.
-
-1. Write down the root cause, the rules that must hold, and the edge cases it
-   uncovered.
-2. Make sure a test or repeatable check proves the fix.
-3. Rebuild it from those notes in the simplest shape that fits the codebase,
-   without carrying over the old structure.
-4. Run the same check on both versions. Keep the first one unless the rewrite
-   is clearly simpler.
-
-## Finish
-
-Run the check again, plus the project's formatter, types or lint for the files
-you touched. Report what got simpler, any behavior change, the check and its
-result, and anything worth fixing that you left alone. Don't commit or push.
+Say what is simpler for the next person. Point out any two rounds that disagree, and
+any reason that no longer holds or that you couldn't check from the repository. List
+each behavior change with the input, what happened before and what happens now, or
+say you found none. Give the checks and their results, and what you left alone and
+why.

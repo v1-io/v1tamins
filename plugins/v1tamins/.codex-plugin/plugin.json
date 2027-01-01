@@ -22,7 +22,6 @@
     "documentation",
     "product-discovery",
     "skill-development",
-    "html-artifacts",
     "data-visualization",
     "usability",
     "interaction-review"
@@ -31,7 +30,7 @@
   "interface": {
     "displayName": "v1tamins",
     "shortDescription": "Reusable AI development skills and workflow guidance.",
-    "longDescription": "v1tamins packages reusable AI development skills for reviewing code, writing visual PR descriptions, consulting counterpart agents, preparing PRs, debugging failures, reviewing usability, extracting reusable skills from source material, designing skill-plugin architecture, creating self-contained HTML artifacts, reviewing data graphics, and keeping agent workflows consistent across projects. Plugin-distributed skills use a v1- prefix to avoid collisions with other public skills.",
+    "longDescription": "v1tamins packages reusable AI development skills for reviewing code, writing visual PR descriptions, consulting counterpart agents, preparing PRs, debugging failures, reviewing usability, creating and maintaining skills, designing skill-plugin architecture, reviewing data graphics, and keeping agent workflows consistent across projects. Plugin-distributed skills use a v1- prefix to avoid collisions with other public skills.",
     "developerName": "Version1",
     "category": "Coding",
     "capabilities": [
@@ -46,10 +45,9 @@
       "/v1-pr-description draft a visual summary and evidence for this PR",
       "/v1-address-review address PR feedback",
       "/v1-phone-a-friend get a counterpart review",
-      "/v1-review-board convene a multi-agent review board on this PR",
-      "/v1-canon2skill find skill ideas in this source",
+      "/v1-skilling-it find skill ideas in this source",
       "/v1-reviewing-usability review this product flow",
-      "/v1-html-it make a self-contained HTML page",
+      "/v1-taste-buds design a page to share this report",
       "/v1-reviewing-data-graphics review this dashboard"
     ],
     "screenshots": []

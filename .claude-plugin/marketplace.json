@@ -24,8 +24,7 @@
         "workflow-automation",
         "documentation",
         "product-discovery",
-        "skill-development",
-        "html-artifacts"
+        "skill-development"
       ],
       "source": "./plugins/v1tamins"
     }
