@@ -52,7 +52,8 @@ the event already happened.
 Finish or unblock the goal first. Then prevent loss: uncommitted work,
 unrecorded decisions, an unmerged PR or an uninstalled build. Then take the most
 valuable work left in the project. Verify what nobody has checked before it is
-sent, merged or released. Once the goal is met, stop polishing it.
+sent, merged or released. Once the goal is met, stop polishing it: say the
+thread is finished and offer "close" beside the plan.
 
 Make each job an outcome with its own proof: "fix the import and prove it on
 last week's file", not "look at the import". Fold small steps into the job they
@@ -105,7 +106,12 @@ with the result and the next plan.
   the project lets agents do that. Merge only when every check on the final
   commit has passed, required approvals are in and no review comment is open. If
   there are no checks, run the project's tests or the job's own proof first.
-- **Neither word covers** messaging people, spending, deleting data, changing
+- **"Close"** is for a thread whose goal is met. It saves everything that exists
+  only here, such as a decision, a result or a date to check back, where the
+  project keeps such things. Then it settles the thread if your app can, or else
+  archives it, and stops. Offer it beside "go", not instead, and not while work
+  from this thread is still running or unmerged.
+- **No word covers** messaging people, spending, deleting data, changing
   access or anything else hard to undo beyond what "ship" lists, even if you
   recommended it. Ask for each by name, with the draft or exact effect.
 - The user can pick jobs, add ideas or move the stop: "go on A", "go + D", "go,
