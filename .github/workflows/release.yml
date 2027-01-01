@@ -40,7 +40,9 @@ jobs:
         id: pr
         if: steps.changesets.outputs.pullRequestNumber
         run: |
-          commit="$(git ls-remote origin refs/heads/changeset-release/main | cut -f1)"
+          # Read the commit the action just made here. For a moment after the
+          # push, GitHub can still return the previous release's commit.
+          commit="$(git rev-parse refs/heads/changeset-release/main)"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$commit" -f context=validate -f state=pending
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
         env:
