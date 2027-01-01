@@ -31,7 +31,7 @@ python3 "$SKILL_ROOT/scripts/pr_review.py" ledger <pr> [<pr> ...]
 ```
 
 `<pr>` is a number, URL or branch. To cover every open PR, list them first with
-`gh pr list --limit 100 --json url --jq '.[].url'`.
+`gh api --paginate 'repos/<owner>/<repo>/pulls?state=open&per_page=100' --jq '.[].html_url'`.
 
 The ledger holds everything still open at the PR's current head: unresolved
 threads, review summaries, comments, checks and their annotations. It leaves out
@@ -68,9 +68,9 @@ problem against the current code, apart from the suggested fix.
 - Stay within the feedback. Don't start a new review.
 
 **Failing checks.** Read the log before you change code:
-`gh run view <run-id> --log-failed`. If the failure is flaky, stale or the
-infrastructure's, rerun the job once if the request allows it, then report what
-you saw. Don't guess at a fix.
+`gh run view <run-id> --repo <owner>/<repo> --log-failed`. If the failure is
+flaky, stale or the infrastructure's, rerun the job once if the request allows
+it, then report what you saw. Don't guess at a fix.
 
 ## 3. Fix
 

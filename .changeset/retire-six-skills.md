@@ -16,7 +16,7 @@ What to use instead:
 What changes in use:
 
 - v1-address-review reads pull requests through one smaller script. Commit statuses and unresolved threads on outdated code now show up without asking. Emoji reactions and the special handling for one review bot's comments are gone.
-- v1-land-pr waits for your host or `gh pr checks --watch` to report instead of polling every few minutes. It still opens a draft first, never merges, and stops after three fix pushes.
+- v1-land-pr waits for your host or `gh pr checks --watch` to report instead of polling every few minutes. A required check that never reported now blocks the PR from being marked ready. A skipped one still does, but it can be accepted with a stated reason. The skill still opens a draft first, never merges, and stops after three fix pushes.
 - v1-deep-research no longer has quick, standard and deep modes or source quotas. It stops when new sources stop changing the answer, reopens the source behind each claim the conclusion depends on, and accepts local files as sources.
 - v1-interview-me asks its main questions in one batch, whatever the interview is for. It offers to update a glossary or decision record only at the end, and only if the project already keeps one.
 - v1-explainer-video uses your host's own video maker when that fits the brief.

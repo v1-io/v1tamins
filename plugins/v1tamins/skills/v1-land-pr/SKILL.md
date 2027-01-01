@@ -18,11 +18,11 @@ draft, get the checks passing and the feedback answered, then mark it ready.
 - **Never merge, and never force-push.**
 - **Draft only:** if that is all the user asked for, stop after step 3.
 - **Push fixes at most three times.** Count every push that answers a failed check
-  or a review finding, including those from earlier runs on this PR. The first
-  push of finished work doesn't count. A new run starts at 0, and a caller or a
-  resumed run passes its count as `remediation_pushes_used`. If you can't tell how
-  many were used, stop before pushing a fix. Return the count and the head commit
-  whenever you stop.
+  or a review finding. The first push of finished work doesn't count. Start at 0,
+  unless this run continues an earlier one on the same PR. Then start at that
+  run's count, which the caller or handoff gives as `remediation_pushes_used`, and
+  if you can't find it, stop before pushing a fix. Return the count and the head
+  commit whenever you stop.
 
 ## 1. Find the PR and its base
 
@@ -38,8 +38,7 @@ draft, get the checks passing and the feedback answered, then mark it ready.
    ```
 
    Reuse a single match. Stop if the lookup fails or several match. If the user
-   wants only a draft and this PR is already out of draft, say so before you
-   change anything.
+   wants only a draft and this PR is already out of draft, stop and say so.
 4. Use the existing PR's base branch, then the one the user named, then the
    default from `gh repo view <host/owner/repo> --json defaultBranchRef`. If none
    of these settles it, or the choice decides what gets released, ask. Never guess
@@ -55,11 +54,12 @@ draft, get the checks passing and the feedback answered, then mark it ready.
 2. Stage only this work, and read `git diff --cached` for secrets and stray
    changes. Write a commit message that says what the change does for its users.
    If a hook fails, fix the cause. Don't bypass it.
-3. Fetch the branch you will push to. If a PR exists, that branch must be at the
-   PR's `headRefOid`. Push only when yours is ahead of it. If yours is behind or
-   has diverged, stop and report both commits, and bring in the remote ones only
-   if the user allows it.
-4. Read the PR's head once more, then run
+3. Look up the branch you will push to. If the remote answers that it doesn't
+   exist yet, there is nothing to compare. Otherwise fetch it. If a PR exists, the
+   branch must be at the PR's `headRefOid`. Push only when yours is ahead of it. If
+   yours is behind or has diverged, stop and report both commits, and bring in the
+   remote ones only if the user allows it.
+4. If a PR exists, read its head once more. Then run
    `git push -u <head-remote> HEAD:<head-branch>`. If the push is rejected, stop
    and report it. If there is nothing new to send, skip the commit and the push.
 
@@ -73,10 +73,14 @@ gh pr create --repo <host/base-owner/repo> --base <base-branch> \
   --head <head-owner>:<head-branch> --draft --title "<title>" --body-file <body-file>
 ```
 
-Leave out `<head-owner>:` when the branch is in the same repository. Read the PR
-back with `gh pr view <pr-url> --json url,baseRefName,headRefOid,isDraft,title,body`
-and confirm the base, the pushed commit and the draft state. If you reused a PR
-whose description is empty or out of date, refresh it with `v1-pr-description`.
+Leave out `<head-owner>:` when the branch is in the same repository. This command
+can't open a PR from a fork that an organization owns, so use
+`gh api repos/<base-owner>/<repo>/pulls` there.
+
+Read the PR back with
+`gh pr view <pr-url> --json url,baseRefName,headRefOid,isDraft,title,body` and
+confirm the base, the pushed commit and the draft state. If you reused a PR whose
+description is empty or out of date, refresh it with `v1-pr-description`.
 
 For a draft-only request, stop here and say that checks and review are still to
 come.
@@ -111,13 +115,14 @@ python3 "$REVIEW_ROOT/scripts/pr_review.py" ready <pr-url> --expected-head <head
 
 If nothing blocks the PR, it takes it out of draft, confirms that and exits 0.
 Otherwise it leaves the PR alone and lists the blockers: a newer commit, a check
-that failed or hasn't finished, a required check that was skipped, no checks at
-all, or an open thread, including an outdated one.
+that failed or is pending, a required check that was skipped or never reported, no
+checks at all, or an open thread, including an outdated one.
 
 - **Settle each blocker,** then run it again.
 - **If one is fine as it is,** such as a thread waiting for the reviewer to
-  decide or a repository with no checks, add `--allow "<id>" "<reason>"` and
-  report it. A required check that failed or hasn't finished can't be allowed.
+  decide, or a required check that only starts once the PR leaves draft, add
+  `--allow "<id>" "<reason>"` and report it. A required check that failed or is
+  pending can't be allowed.
 - **Check the rest yourself.** GitHub can't mark review summaries and PR comments
   as handled, so `check_by_hand` only counts them. Confirm each has an answer.
 - **If it returns an `error`,** look at the PR before you say what state it is in.
