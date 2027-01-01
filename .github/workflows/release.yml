@@ -3,20 +3,23 @@ name: Release
 # On merge to main, roll any pending changesets into a "Version Packages" PR
 # that runs `npm run version` (changeset version + sync-plugin-versions.sh),
 # bumping package.json + CHANGELOG.md and mirroring the version into both
-# runtime manifests. Versioning only — the package is private, nothing is
-# published to a registry.
+# runtime manifests. When that PR merges, tag the release and add its changelog
+# entry to the Releases page. The package is private, so nothing is published
+# to a registry.
 
 on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
-
 jobs:
   release:
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    outputs:
+      commit: ${{ steps.pr.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,11 +28,54 @@ jobs:
         with:
           node-version: 20
       - run: npm ci --no-audit --no-fund
-      - name: Create or update the Version Packages PR
+      - name: Create or update the Version Packages PR, or tag its release
+        id: changesets
         uses: changesets/action@v1
         with:
           version: npm run version
+          publish: npx changeset tag # runs only when no changesets are left
           commit: "chore: version packages"
           title: "chore: version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Mark the PR's check as running
+        id: pr
+        if: steps.changesets.outputs.pullRequestNumber
+        run: |
+          # Read the commit the action just made here. For a moment after the
+          # push, GitHub can still return the previous release's commit.
+          commit="$(git rev-parse refs/heads/changeset-release/main)"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$commit" -f context=validate -f state=pending
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # GitHub makes checks wait for approval on a PR that a workflow opened with
+  # GITHUB_TOKEN. So this run checks the PR's commit itself, then posts the
+  # result there as a commit status, which needs no approval.
+  validate:
+    needs: release
+    if: needs.release.outputs.commit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/validate.yml
+    with:
+      ref: ${{ needs.release.outputs.commit }}
+    secrets: inherit
+
+  report:
+    needs: [release, validate]
+    if: always() && needs.release.outputs.commit
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      statuses: write
+    steps:
+      - name: Show the result on the PR
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" -f context=validate \
+            -f state="$STATE" -f target_url="$RUN_URL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT: ${{ needs.release.outputs.commit }}
+          STATE: ${{ needs.validate.result == 'success' && 'success' || 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

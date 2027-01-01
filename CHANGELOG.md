@@ -1,5 +1,11 @@
 # v1tamins
 
+## 0.30.0
+
+### Minor Changes
+
+- 1b1d3ab: `v1-what-next` now offers "close" when a thread's goal is met. It saves what exists only in the thread, such as a decision, a result or a date to check back, then settles or archives the thread if your app can.
+
 ## 0.29.0
 
 ### Minor Changes
