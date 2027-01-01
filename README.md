@@ -12,7 +12,7 @@
 **Small, reusable skills for healthier AI-assisted development.**
 
 v1tamins is an open-source plugin for [Claude Code](https://claude.ai/code) and
-[Codex](https://openai.com/codex/). It packages 19 focused skills for planning,
+[Codex](https://openai.com/codex/). It packages 20 focused skills for planning,
 debugging, reviewing, shipping, research, documentation, and product work. Use
 one skill for a specific job or combine several into a repeatable workflow.
 
@@ -79,16 +79,24 @@ Name a skill when you want a specific workflow. These examples use Claude Code's
 `/`; in Codex, type `$` instead.
 
 ```text
+/v1-interview-me write a PRD for saved filters
 /v1-debug trace why this test fails only in CI
+/v1-refine clean up this branch before I open the PR
 /v1-deep-review review this branch before I merge it
+/v1-phone-a-friend get a second opinion on this plan from another model
+/v1-land-pr open a PR for this branch and get it ready for review
 /v1-figure-it-out check whether CSV exports include archived records and draft a reply
+/v1-taste-buds turn this report into a page I can share
 /v1-what-next what should we work on next
 ```
 
-You can also describe the job in plain language. The runtime can pick any skill
-that isn't marked **explicit** below. By default, Codex 0.176 and later show the
-model each skill's name without its description, so name the skill there unless
-its name already fits your request.
+You can also describe the job in plain language, and the runtime can pick any
+skill that isn't marked **explicit** below. `/v1-phone-a-friend` and `/v1-land-pr`
+are, so they start only when you name them.
+
+By default, Codex 0.176 and later show the model each skill's name without its
+description. Name the skill there unless its name already fits your request. "Write
+a PRD", for example, may not lead it to `$v1-interview-me`.
 
 ## How it works
 
@@ -133,6 +141,7 @@ flowchart LR
 | Skill | Use it when |
 | --- | --- |
 | [`/v1-debug`](plugins/v1tamins/skills/v1-debug/SKILL.md) | Something is wrong and you need a tested cause. |
+| [`/v1-refine`](plugins/v1tamins/skills/v1-refine/SKILL.md) | Work that went through several rounds of fixes needs a clean second draft. |
 | [`/v1-taste-buds`](plugins/v1tamins/skills/v1-taste-buds/SKILL.md) | A UI, page, report, slide or diagram needs designing, restyling or a critique. |
 
 ### Review
@@ -173,7 +182,7 @@ flowchart LR
 | Goal | Chain |
 | --- | --- |
 | Idea to lean spec | `/v1-interview-me` → `/v1-bare-bones` |
-| Bug to verified fix | `/v1-debug` → `/v1-deep-review` |
+| Bug to verified fix | `/v1-debug` → `/v1-refine` → `/v1-deep-review` |
 | PR to ready for review | `/v1-deep-review` → `/v1-address-review` → `/v1-land-pr` |
 
 Start with the smallest skill that fits the job.

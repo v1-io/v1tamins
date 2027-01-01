@@ -14,7 +14,8 @@ Three rules outrank everything below:
 1. **What exists wins.** The project's design system, required brand, and
    explicit brief set the constraints for this work.
 2. **The person picks the look.** When the look is open, run a tasting and let
-   them choose unless they delegate the decision.
+   them choose unless they delegate the decision. A report, a document, or an
+   explainer page is the exception: finish one.
 3. **Judge the rendered result.** Look at what was built, at the sizes it ships
    at, before you call it done.
 
@@ -126,7 +127,9 @@ any temporary stand-in.
 ## 3. Open look: run a tasting
 
 Run a tasting only for an open look. Skip it for the other two cases and for a
-change too small to have a look, such as one state or a spacing fix.
+change too small to have a look, such as one state or a spacing fix. Unless the
+person asks for options, skip it for a report, a document, or an explainer page
+too. People want to read those, not choose between them.
 
 Read [tasting.md](references/tasting.md). Build three structurally different
 variants (five at most) with the same real content, even when the person

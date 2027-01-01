@@ -62,9 +62,10 @@ draft, get the checks passing and the feedback answered, then mark it ready.
    branch must be at the PR's `headRefOid`. Push only when yours is ahead of it. If
    yours is behind or has diverged, stop and report both commits, and bring in the
    remote ones only if the user allows it.
-4. If a PR exists, read its head once more. Then run
-   `git push -u <head-remote> HEAD:<head-branch>`. If the push is rejected, stop
-   and report it. If there is nothing new to send, skip the commit and the push.
+4. If a PR exists, read its head once more, and repeat the comparison above if it
+   moved. Then run `git push -u <head-remote> HEAD:<head-branch>`. If the push is
+   rejected, stop and report it. If there is nothing new to send, skip the commit
+   and the push.
 
 ## 3. Open the draft
 
@@ -101,39 +102,56 @@ once if no checks exist yet, so give a fresh push a minute first.
 
 When you are woken, use `v1-address-review` to collect and work through
 everything: failed checks, threads, reviews and comments, whoever wrote them.
-Collect again every time, because reviewers and bots can post after the checks
-finish. Running this workflow authorizes the commits, pushes, replies and thread
+Running this workflow authorizes the commits, pushes, replies and thread
 resolutions that takes. Use `v1-debug` when the cause of a failure isn't clear.
 
 Push fixes as in step 2, then wait again. After three, stop and report what still
 fails.
 
+Automated reviewers often finish after the checks. If one reviewed an earlier
+commit here, or usually reviews this repository's PRs, and hasn't reached the
+newest commit, give it about 15 minutes more. Some start only once the PR leaves
+draft, so if it stays silent, go on and say in your report that it hasn't reviewed
+this commit.
+
 ## 5. Mark it ready
 
-Run this when the checks on the newest commit are done and every finding has an
-answer. Use the [resolver](../../scripts/resolve-skill-root.sh) from the package
-that loaded this skill to find
-[pr_review.py](../v1-address-review/scripts/pr_review.py). Set `PLUGIN_ROOT` to
-that package's absolute path, two levels above this skill's directory:
+When the checks on the newest commit are done and you have posted your replies,
+collect the feedback one last time with `v1-address-review`, adding `--all`.
+Confirm that every review summary, comment and note on a passing check has an
+answer, and so does any late reply on a resolved thread. The command below can't
+tell.
+
+Then give that command the commit you worked on and the feedback fingerprint from
+this last ledger. If the ledger shows another commit, go back to step 4. Use the
+[resolver](../../scripts/resolve-skill-root.sh) from the package that loaded this
+skill to find [pr_review.py](../v1-address-review/scripts/pr_review.py). Set
+`PLUGIN_ROOT` to that package's absolute path, two levels above this skill's
+directory:
 
 ```bash
 REVIEW_ROOT="$("${PLUGIN_ROOT:?}/scripts/resolve-skill-root.sh" v1-address-review scripts/pr_review.py)" || exit 1
-python3 "$REVIEW_ROOT/scripts/pr_review.py" ready <pr-url> --expected-head <head-sha> --mark-ready
+python3 "$REVIEW_ROOT/scripts/pr_review.py" ready <pr-url> --expected-head <your-commit> \
+  --expected-feedback <fingerprint> --mark-ready
 ```
 
 If nothing blocks the PR, it takes it out of draft, confirms that and exits 0.
-Otherwise it leaves the PR alone and lists the blockers: a newer commit, a check
-that failed or is pending, a required check that was skipped or never reported, no
-checks at all, or an open thread, including an outdated one.
+Otherwise it leaves the PR alone and lists the blockers: a newer commit, feedback
+you haven't read, a check that failed or is pending, a required check that was
+skipped or never reported, no checks at all, or an open thread, including an
+outdated one.
 
 - **Settle each blocker,** then run it again.
-- **If one is fine as it is,** such as a thread waiting for the reviewer to
-  decide, or a required check that only starts once the PR leaves draft, add
-  `--allow "<id>" "<reason>"` and report it. A required check that failed or is
-  pending can't be allowed.
-- **Check the rest yourself.** Review summaries and PR comments can't be resolved
-  like a thread, so `check_by_hand` only counts the ones still showing. Confirm
-  each has an answer.
+- **To accept one as it is,** such as a thread waiting for the reviewer to decide,
+  add `--allow "<id>" "<reason>"` and report it.
+- **An optional check that failed or is still running** can be accepted only if you
+  can show that it has nothing to do with this change, and "no checks" only if the
+  repository has none. Otherwise fix it, or ask the user.
+- **A required check that was skipped or never reported** may only be waiting for
+  the PR to leave draft. Accept it if you can point to the line in its workflow
+  that says so, and confirm that it starts once the PR is ready. Otherwise leave
+  the PR in draft and ask the user. One that failed or is pending can't be
+  accepted.
 - **If it returns an `error`,** look at the PR before you say what state it is in.
 
 ## Report

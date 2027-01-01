@@ -45,8 +45,8 @@ on its own, because text above a card may be hidden. Otherwise send one chat
 message. Then stop and wait.
 
 One line is enough to answer: `1A, 2B, default rest — go` picks A and B, takes
-your defaults for the rest, and approves the next step. A choice the user passes
-over without accepting the default stays open.
+your defaults for the rest, and approves the next step you named, but nothing after
+it. A choice the user passes over without accepting the default stays open.
 
 ## 3. Close every choice
 
@@ -56,6 +56,8 @@ Ask again only about what the answers opened or changed.
 - **"It depends":** ask on what, then settle each case.
 - **"I don't know":** propose an answer and why, or the quickest way to find out.
 - **Two answers clash,** or the code contradicts one: say so and ask which holds.
+- **An answer changes one you already settled:** list the choices as they now stand
+  before you go on.
 - **The goal has shifted:** say the new goal and confirm it before you go on.
 
 Stop when nothing open would change the work, or when the user has had enough.
@@ -121,4 +123,5 @@ everything else.
 > A. Anyone who can see the list (Recommended): no new permission to build.
 > B. Admins only: safer if the list holds personal data.
 >
-> Reply like `1A, 2B, default rest — go`. "Go" means I build it and open a PR.
+> Reply like `1A, 2B, default rest — go`. "Go" means I build it and show you the
+> result.

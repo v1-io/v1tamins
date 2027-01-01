@@ -29,7 +29,7 @@ exists", "a tasting", "the floor", and "shipping size" mean for each medium.
 - **Shipping size:** the size it is embedded at, in light and dark themes when
   the host page has both.
 
-## Charts and dashboards
+## Charts, dashboards, and tables of numbers
 
 Before you design one, read the
 [visual evidence checklist](../../v1-reviewing-data-graphics/references/visual-evidence-checklist.md)
@@ -52,16 +52,21 @@ Treat a report, a one-pager, or an explainer page as an Understand surface. Appl
 the Type rule from the main floor. Use a clear heading scale and put the
 conclusion where the reader starts.
 
+Finish one version, with no tasting unless the person asks for options. Take its
+look from the subject, and check the plan against [defaults.md](defaults.md).
+
 Make a page when layout, density, or interaction helps the reader, or when the
 person asks for one. Otherwise a short answer or a small diagram is better.
 
-**Where it goes.** If your host can publish pages, such as Claude artifacts or
-Codex Sites, use that and follow its own guidance. Keep the page private until
-the person decides who sees it, and ask before you publish sensitive material.
-Use what the host adds, such as saved input, comments, or live data, when the
-page's job needs it. Otherwise write one HTML file that opens directly in a
-browser, with its styles, scripts, and images inside and nothing to install or
-fetch.
+**Where it goes.** When the person asks for an HTML file, or needs the page
+offline or as an attachment, write one file that opens directly in a browser, with
+its styles, scripts, and images inside and nothing to install or fetch. Do the
+same when your host can't publish pages.
+
+Otherwise publish it with the host, such as Claude artifacts or Codex Sites, and
+follow the host's own guidance. Keep the page private until the person decides who
+sees it, and ask before you publish sensitive material. Use what the host adds,
+such as saved input, comments, or live data, when the page's job needs it.
 
 **What it owes the reader.**
 
@@ -70,7 +75,9 @@ fetch.
 - Add interaction when it helps someone compare, filter, or adjust something.
   Start from a useful default and give it a reset. If their choices feed later
   work, add a copy or export button that produces usable text.
-- Use one real path through anything interactive before you hand it over.
+- Before you hand over anything interactive, use it the way the reader will.
+  Filter or change something, check that a copy or export holds what the screen
+  shows, then reset it.
 - Keep private material out of files the repository tracks.
 - Tell the person where the page is and what you checked.
 

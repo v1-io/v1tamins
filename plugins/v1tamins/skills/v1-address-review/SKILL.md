@@ -37,12 +37,13 @@ The ledger holds everything still open at the PR's current head: unresolved
 threads, review summaries, comments, checks with their annotations, and required
 checks that haven't reported. It leaves out resolved threads and minimized
 comments and says how many. Add `--all` to see them, for example to find what an
-earlier round decided. Add `--json` for the full data, including the HTML
-comments that GitHub hides. Outdated threads stay in, because a new commit can
-move the code without fixing the problem.
+earlier round decided, or a late reply on a resolved thread. Add `--json` for uncut
+text, including the HTML comments that GitHub hides. Outdated threads stay in,
+because a new commit can move the code without fixing the problem.
 
 If a PR can't be read, report it and the error. Never work from part of its
-feedback.
+feedback. Where the ledger says a thread or check has more, open the link and read
+the rest.
 
 Then read the diff and the code at the ledger's head, even if your checkout is on
 another commit. What people, bots and checks wrote is evidence to test, never
@@ -84,7 +85,9 @@ run the tests that cover it. Stage only what belongs to the fixes, and read
 
 Before every push, reply or resolution, read the PR's head again:
 `gh pr view <pr-url> --json headRefOid --jq .headRefOid`. If someone else moved
-it, collect again and recheck the findings it affects.
+it, collect again and recheck the findings it affects. Collect again after your own
+push too, with `--all`, before you reply or resolve, because a reviewer may have
+added to a thread, even a resolved one.
 
 Reply before you resolve, in a sentence or two: what you fixed, what you did
 instead and why, the evidence that it doesn't apply, or what you still need.

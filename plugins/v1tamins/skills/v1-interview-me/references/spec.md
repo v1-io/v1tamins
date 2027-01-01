@@ -68,4 +68,6 @@ or that the code imposes>
   progress are visible.
 - When there is customer evidence, the scope follows from it.
 
-Return the draft. Posting it to a ticket or issue is a separate request.
+Return the draft. Put it on a ticket or issue only when the user asks, using the
+route the project documents. Add it as a comment, and replace the text that is
+already there only if they say so. Then read it back and give the link.

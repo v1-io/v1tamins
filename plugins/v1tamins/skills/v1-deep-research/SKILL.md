@@ -19,10 +19,10 @@ check. If one or two searches would settle it, answer in chat instead.
 
 ## Frame the question
 
-State the question, the evidence that would settle it, and what you assumed about
-scope, dates and audience. Ask the user only when two readings would lead to
-different research. Run `date +%Y-%m-%d` and use the real date when you search
-for anything current.
+State the question and each part of it, the evidence that would settle them, and
+what you assumed about scope, dates and audience. Ask the user only when two
+readings would lead to different research. Run `date +%Y-%m-%d` and use the real
+date when you search for anything current.
 
 ## Gather evidence
 
@@ -42,12 +42,14 @@ other, such as one per option in a comparison. Ask each for its claims with an
 exact quote, a link and a date, and check for yourself the ones your conclusion
 needs.
 
-Create the report folder when you start, and add each source to `sources.json` as
-you open it: its number, title, link, author, date and the claims it supports.
-That record survives a long session, and you write the bibliography from it.
+For a report, create its folder when you start, and add each source to
+`sources.json` as you open it: its number, title, link, author, date and the claims
+it supports. That record survives a long session, and you write the bibliography
+from it.
 
-Stop when new sources no longer change the answer. If something important is still
-open, say what you looked for and didn't find.
+Stop when every part of the question has its own evidence and new sources no longer
+change the answer. Where you found none for a part, say so and what you searched
+for.
 
 ## Check the claims
 
@@ -104,7 +106,7 @@ report.
 
 - **Summary only**, also written `--context`: do the same research and checks, then
   reply with the findings, their links, how sure you are and the open questions.
-  Don't create a report folder.
+  Write no files.
 - **Narrated video**, only when the user asks for one: pass the central finding, its
   sources, the main uncertainty and one concrete example to `v1-explainer-video`.
   Pick one lesson instead of narrating the whole report, and reuse this research.

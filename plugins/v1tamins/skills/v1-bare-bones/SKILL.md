@@ -1,6 +1,6 @@
 ---
 name: v1-bare-bones
-description: Cut plans, PRDs, diffs, branches, PRs, skills, prompts, or architectures to their smallest useful scope. Triggers on "strip this plan", "MVP only", or "deslop this PR".
+description: Cut plans, PRDs, diffs, branches, PRs, skills, prompts, or architectures to their smallest useful scope. Triggers on "strip this plan", "MVP only", or "strip this PR".
 allowed-tools:
   - Bash
   - Read
@@ -11,7 +11,8 @@ allowed-tools:
 ---
 # Bare Bones
 
-Keep the smallest coherent artifact that serves the requested outcome.
+Keep the smallest coherent artifact that serves the requested outcome. To clean up
+work without cutting what it does, use `v1-refine`.
 
 ## Set the target and scope
 
@@ -19,21 +20,19 @@ Read the supplied artifact, its directly relevant references, and the smallest
 amount of surrounding context needed to judge the cuts. For code, honor a named
 file, function, diff, branch, or PR. Resolve a PR's actual base and head, and
 compare a branch from its merge base with the intended target branch. With no
-named target, use the current diff, including staged and unstaged changes. To
-deslop, or when there is no local diff, use everything the branch added since its
-base, committed or not. Ask for the target or base if you cannot establish it
-safely.
+named target, use the current diff, including staged and unstaged changes. If
+there is no local diff, use the current branch delta when its base is known.
+Ask for the target or base if you cannot establish it safely.
 
 Name the requested outcome in one sentence. Identify obligations the cut must
 preserve, including safety, correctness, compatibility, and a way to verify the
 result. Surface only ambiguities that would change what must stay.
 
 Return a proposal by default. Apply cuts only when the user explicitly
-requests edits to local files, as in "deslop this branch" or "make this code
-simpler". Preserve unrelated work. For a branch or PR, verify that the working
-tree is on the intended head before editing. If it isn't, propose a patch
-against the confirmed revision. Keep commits, pushes, history rewrites, PR
-updates, and publication outside this workflow.
+requests edits to local files. Preserve unrelated work. For a branch or PR,
+verify that the working tree is on the intended head before editing. If it
+isn't, propose a patch against the confirmed revision. Keep commits, pushes,
+history rewrites, PR updates, and publication outside this workflow.
 
 ## Won't-First Scoping
 
@@ -68,9 +67,8 @@ tests, and public contracts. Reuse existing logic and favor direct control flow.
 Propose removing a wrapper, branch, config option, fallback, comment, or test
 only when you can show what makes it unnecessary. Look for duplicated logic or
 state, branches ruled out by validation or caller contracts, speculative
-abstractions, logging, retries or settings that no caller or failure needs,
-broad casts that hide design problems, narration that explains no invariant, and
-test setup or cases that add no proof. Preserve meaningful
+abstractions, broad casts that hide design problems, narration that explains no
+invariant, and test setup or cases that add no proof. Preserve meaningful
 coverage, public interfaces, supported inputs, error behavior, side effects,
 and real trust boundaries.
 Keep scope cuts that change behavior explicit and within what the user

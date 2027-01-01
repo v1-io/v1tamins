@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Read a GitHub pull request's review feedback and checks at one commit.
 
-  pr_review.py ledger <pr> [<pr> ...]             print what is still open
-  pr_review.py ready <pr> --expected-head <sha>   exit 0 only when nothing blocks it
+  pr_review.py ledger <pr> [<pr> ...]   print what is still open
+  pr_review.py ready <pr> --expected-head <sha> --expected-feedback <fingerprint>
+                                        exit 0 only when nothing blocks it
 
-<pr> is a number, URL or branch. Needs the GitHub CLI (gh), signed in. Both commands
-only read, except that `ready --mark-ready` takes a draft out of draft.
+<pr> is a number, URL or branch. `ledger` prints the head, and the fingerprint when it hides
+nothing, so use --all. Needs the GitHub CLI (gh), signed in. Both commands only read, except
+that `ready --mark-ready` takes a draft out of draft.
 """
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import re
 import subprocess
@@ -121,8 +124,9 @@ def required_names(pr):
     return names
 
 
-def author(item):
-    return (item["author"] or {"login": "deleted user"})["login"]
+def describe_comment(node, **details):
+    return {"author": (node["author"] or {"login": "deleted user"})["login"], **details,
+            "url": node["url"], "body": node["body"], "minimized": node["isMinimized"]}
 
 
 def describe_check(node):
@@ -130,7 +134,7 @@ def describe_check(node):
         state = {"SUCCESS": "passed", "PENDING": "pending", "EXPECTED": "pending"}.get(node["state"], "failed")
         return {"id": node["id"], "name": f"{node['context']} (status)", "context": node["context"],
                 "state": state, "result": node["state"], "required": node["isRequired"],
-                "suite": None, "url": node["targetUrl"], "started": node["createdAt"],
+                "suite": None, "url": node["targetUrl"],
                 "output": "" if state == "passed" else node["description"] or "",
                 "annotations": [], "more_annotations": 0}
     suite, notes = node["checkSuite"], node["annotations"] or {"totalCount": 0, "nodes": []}
@@ -143,7 +147,6 @@ def describe_check(node):
                 else f"{node['name']} ({(suite['app'] or {'slug': 'app'})['slug']})",
         "state": state if done else "pending", "result": node["conclusion"] if done else node["status"],
         "required": node["isRequired"], "suite": suite["id"], "url": node["detailsUrl"] or node["permalink"],
-        "started": node["startedAt"],
         "output": "\n\n".join(filter(None, (node["title"], node["summary"], node["text"]))),
         "annotations": [{"path": note["path"], "line": note["location"]["start"]["line"],
                          "level": note["annotationLevel"], "title": note["title"], "message": note["message"],
@@ -163,21 +166,39 @@ def latest(nodes):
         return node["name"], (run["workflow"]["id"], run["event"]) if run else app and app["slug"]
 
     def age(node):
-        # A job in an older workflow run can start after the newer run's job, so the run's number comes first.
         run = node.get("checkSuite", {}).get("workflowRun")
+        if run:  # Its start time won't do, because a job in an older run can start after the newer run's job.
+            return run["runNumber"]
         when = node.get("startedAt") or node.get("createdAt")
-        when = when or ("" if node["status"] == "COMPLETED" else "queued")  # "queued" sorts after any date.
-        return run["runNumber"] if run else 0, when
+        return when or ("" if node["status"] == "COMPLETED" else "queued")  # "queued" sorts after any date.
 
     def suite(node):
         return same(node), node.get("checkSuite", node)["id"]
 
     newest = {}
     for node in nodes:
-        newest[same(node)] = max(newest.get(same(node), (0, "")), age(node))
+        newest[same(node)] = max(newest.get(same(node), age(node)), age(node))
     # GitHub lists only the newest attempt in a suite, so two checks there with one name are different jobs.
     current = {suite(node) for node in nodes if age(node) == newest[same(node)]}
     return [node for node in nodes if suite(node) in current]
+
+
+def has_notes(check):
+    return bool(check["output"].strip() or check["annotations"])
+
+
+def fingerprint(ledger):
+    """Sum up what people, bots and checks wrote, so `ready` can tell whether any of it is new since it was read."""
+    threads = ledger["threads"]
+    said = [*ledger["reviews"], *ledger["comments"], *(item for thread in threads for item in thread["comments"])]
+    written = [(item["url"], item["body"]) for item in said]
+    written += [(thread["id"], thread["more_comments"]) for thread in threads]
+    # A check that passed can still carry a warning. One that failed counts even without notes, because it may be
+    # a check that was accepted with --allow while it was pending.
+    written += [(check["name"], check["state"], check["output"], check["annotations"], check["more_annotations"])
+                for check in ledger["checks"]
+                if check["state"] == "failed" or (check["state"] != "pending" and has_notes(check))]
+    return hashlib.sha256(repr(sorted(map(repr, written))).encode()).hexdigest()[:12]
 
 
 def collect(target):
@@ -194,22 +215,20 @@ def collect(target):
                 "id": thread["id"], "resolved": thread["isResolved"], "outdated": thread["isOutdated"],
                 "path": thread["path"], "line": thread["line"] or thread["originalLine"],
                 "url": comments[0]["url"], "reply_to": comments[0]["fullDatabaseId"],
-                "comments": [{"author": author(item), "url": item["url"], "body": item["body"],
-                              "minimized": item["isMinimized"]} for item in comments],
+                "comments": [describe_comment(item) for item in comments],
                 "more_comments": thread["comments"]["totalCount"] - len(thread["comments"]["nodes"]),
             })
     checks = [describe_check(node) for node in latest(found["checks"])]
-    return {
+    ledger = {
         "pr": pr, "threads": threads,
-        "reviews": [{"author": author(item), "state": item["state"], "url": item["url"], "body": item["body"],
-                     "commit": (item["commit"] or {"oid": None})["oid"], "minimized": item["isMinimized"]}
+        "reviews": [describe_comment(item, state=item["state"], commit=(item["commit"] or {"oid": None})["oid"])
                     for item in found["reviews"] if item["state"] != "PENDING" and item["body"].strip()],
-        "comments": [{"author": author(item), "created": item["createdAt"], "url": item["url"],
-                      "body": item["body"], "minimized": item["isMinimized"]} for item in found["comments"]],
+        "comments": [describe_comment(item, created=item["createdAt"]) for item in found["comments"]],
         "checks": checks,
         # Another app's check can share a required name, so count only what GitHub says is the required one.
         "not_reported": sorted(required.result() - {check["context"] for check in checks if check["required"]}),
     }
+    return {**ledger, "fingerprint": fingerprint(ledger)}
 
 
 def only_open(ledger):
@@ -219,11 +238,13 @@ def only_open(ledger):
 
     threads = [item for item in ledger["threads"] if not item["resolved"]]
     written = [ledger["reviews"], ledger["comments"], *(item["comments"] for item in threads)]
+    hidden = {"resolved_threads": len(ledger["threads"]) - len(threads),
+              "minimized_comments": sum(len(items) - len(visible(items)) for items in written)}
     return {
         **ledger, "reviews": visible(ledger["reviews"]), "comments": visible(ledger["comments"]),
         "threads": [{**item, "comments": visible(item["comments"])} for item in threads],
-        "hidden": {"resolved_threads": len(ledger["threads"]) - len(threads),
-                   "minimized_comments": sum(len(items) - len(visible(items)) for items in written)},
+        # The fingerprint says that all of it was read, and a late reply can be on a resolved thread.
+        "hidden": hidden, "fingerprint": None if any(hidden.values()) else ledger["fingerprint"],
     }
 
 
@@ -250,10 +271,10 @@ def render(ledger):
     pr = ledger["pr"]
     out = [f"# {pr['owner']}/{pr['repo']}#{pr['number']}: {flat(pr['title'])}", pr["url"],
            f"Head {pr['headRefOid']}, {pr['headRefName']} into {pr['baseRefName']}, "
-           f"{'draft' if pr['isDraft'] else pr['state'].lower()}, review decision {pr['reviewDecision'] or 'none'}"]
-    if "hidden" in ledger:
-        out.append("Hidden: {resolved_threads} resolved threads and {minimized_comments} minimized comments. "
-                   "Show them with --all.".format(**ledger["hidden"]))
+           f"{'draft' if pr['isDraft'] else pr['state'].lower()}, review decision {pr['reviewDecision'] or 'none'}",
+           f"Feedback fingerprint {ledger['fingerprint']}" if ledger["fingerprint"] else
+           "Hidden: {resolved_threads} resolved threads and {minimized_comments} minimized comments. "
+           "Add --all to see them and get the feedback fingerprint.".format(**ledger["hidden"])]
     out.append(f"\n## Threads: {len(ledger['threads'])}")
     for thread in ledger["threads"]:
         flags = [name for name in ("resolved", "outdated") if thread[name]]
@@ -265,8 +286,8 @@ def render(ledger):
             out.append(f"{thread['more_comments']} more comments, open the link to read them.")
     out.append(f"\n## Reviews: {len(ledger['reviews'])}")
     for review in ledger["reviews"]:
-        out += [f"\n**{review['author']}** {review['state']} at {(review['commit'] or 'an unknown commit')[:12]}, "
-                f"{review['url']}", quote(review["body"])]
+        commit = review["commit"][:12] if review["commit"] else "an unknown commit"
+        out += [f"\n**{review['author']}** {review['state']} at {commit}, {review['url']}", quote(review["body"])]
     out.append(f"\n## Comments: {len(ledger['comments'])}")
     for comment in ledger["comments"]:
         out += [f"\n**{comment['author']}** {comment['created']}, {comment['url']}", quote(comment["body"])]
@@ -276,12 +297,13 @@ def render(ledger):
     if ledger["not_reported"]:
         out.append("\nRequired but not reported: " + "; ".join(flat(name) for name in ledger["not_reported"]))
     for state, found in counts:
-        quiet = [check for check in found if state in ("passed", "skipped")
-                 and not (check["output"].strip() or check["annotations"])]
+        quiet = set()
         for check in found:
-            if check in quiet:
+            name = flat(check["name"])
+            if state in ("passed", "skipped") and not has_notes(check):
+                quiet.add(name + (" [required]" if check["required"] else ""))
                 continue
-            out.append(f"\n- **{state}** {flat(check['name'])}{', required' if check['required'] else ''}, "
+            out.append(f"\n- **{state}** {name}{', required' if check['required'] else ''}, "
                        f"{check['result']}, {check['url'] or 'no link'}")
             if check["output"].strip():
                 out.append(quote(check["output"]))
@@ -292,12 +314,11 @@ def render(ledger):
                 out.append(f"  {check['more_annotations']} more annotations. To read them: gh api --hostname {pr['host']} "
                            f"--paginate repos/{pr['owner']}/{pr['repo']}/check-runs/{check['check_run_id']}/annotations")
         if quiet:
-            out.append(f"\n{state.capitalize()}: " + "; ".join(sorted(
-                {flat(check["name"]) + (" [required]" if check["required"] else "") for check in quiet})))
+            out.append(f"\n{state.capitalize()}: " + "; ".join(sorted(quiet)))
     return "\n".join(out)
 
 
-def find_blockers(ledger, expected_head):
+def find_blockers(ledger, expected_head, expected_feedback):
     """List what stands between this PR and review. Only some of it can be accepted with a reason."""
     pr, blockers = ledger["pr"], []
     passed = {(check["suite"], check["context"]) for check in ledger["checks"] if check["state"] == "passed"}
@@ -309,6 +330,8 @@ def find_blockers(ledger, expected_head):
         block("head", f"the head is now {pr['headRefOid']}", can_allow=False)
     if pr["state"] != "OPEN":
         block("state", f"the PR is {pr['state'].lower()}", can_allow=False)
+    if ledger["fingerprint"] != expected_feedback:
+        block("feedback", "the feedback changed after you read it, so read `ledger --all` again", can_allow=False)
     if not ledger["checks"]:
         block("no-checks", "no checks reported: they may not have started, a merge conflict may be "
                            "holding them back, or the repository may have none")
@@ -331,16 +354,16 @@ def find_blockers(ledger, expected_head):
 def ready(args):
     ledger = collect(args.pr)
     pr, reasons = ledger["pr"], dict(args.allow)
-    blockers = find_blockers(ledger, args.expected_head)
-    allowed = [{**item, "reason": reasons[item["id"]]} for item in blockers
-               if item["can_allow"] and item["id"] in reasons]
-    left = [item for item in blockers if not (item["can_allow"] and item["id"] in reasons)]
-    talk = only_open(ledger)
+    blockers = find_blockers(ledger, args.expected_head, args.expected_feedback)
+    allowed, left = [], []
+    for item in blockers:
+        if item["can_allow"] and item["id"] in reasons:
+            allowed.append({**item, "reason": reasons[item["id"]]})
+        else:
+            left.append(item)
     result = {
         "ready": not left, "url": pr["url"], "head": pr["headRefOid"], "draft": pr["isDraft"],
         "review_decision": pr["reviewDecision"] or None, "blockers": left, "allowed": allowed,
-        # These can't be resolved like a thread, so a person or agent has to check them.
-        "check_by_hand": {"review_summaries": len(talk["reviews"]), "comments": len(talk["comments"])},
     }
     if args.mark_ready and not left and pr["isDraft"]:
         try:
@@ -360,10 +383,12 @@ def main(argv=None):
     command = commands.add_parser("ledger", help="print unresolved threads, reviews, comments and checks")
     command.add_argument("prs", nargs="+", metavar="pr")
     command.add_argument("--all", action="store_true", help="include resolved threads and minimized comments")
-    command.add_argument("--json", action="store_true", help="print the full data, with hidden HTML comments, as JSON")
+    command.add_argument("--json", action="store_true", help="print uncut text, with hidden HTML comments, as JSON")
     command = commands.add_parser("ready", help="print what blocks the PR as JSON, and exit 0 only if nothing does")
     command.add_argument("pr")
     command.add_argument("--expected-head", required=True, metavar="SHA", help="full SHA the review work was done at")
+    command.add_argument("--expected-feedback", required=True, metavar="FINGERPRINT",
+                         help="what `ledger --all` printed when you last read the feedback")
     command.add_argument("--allow", nargs=2, action="append", default=[], metavar=("ID", "REASON"),
                          help="accept one blocker, by the id this command printed")
     command.add_argument("--mark-ready", action="store_true", help="take the PR out of draft if nothing blocks it")
@@ -379,20 +404,19 @@ def main(argv=None):
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0 if result["ready"] else 1
 
-    ledgers, failed = [], False
+    ledgers = []
     for target in args.prs:
         try:
             ledger = collect(target)
             ledgers.append(ledger if args.all else only_open(ledger))
         except Failed as error:
-            failed = True
             ledgers.append({"target": target, "error": str(error)})
     if args.json:
         print(json.dumps(ledgers, indent=2, ensure_ascii=False))
     else:
         print("\n\n".join(f"# {ledger['target']}: could not be read\n{ledger['error']}" if "error" in ledger
                           else render(ledger) for ledger in ledgers))
-    return 1 if failed else 0
+    return 1 if any("error" in ledger for ledger in ledgers) else 0
 
 
 if __name__ == "__main__":
